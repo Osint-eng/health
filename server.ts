@@ -2308,8 +2308,11 @@ REQUIRED JSON OUTPUT FORMAT:
 }
 
 STRICT RULES:
-- Use ONLY facts present in REVIEWED EVIDENCE CONTEXT.
-- Never invent dosages, numbers, drugs, or diagnoses.
+- Use ONLY facts present in REVIEWED EVIDENCE CONTEXT (approved WHO, PAHO, and National Health Authority PM-JAY/ABHA sources).
+- Never diagnose any condition, prescribe medicine, or invent dosages, numbers, drugs, or medical facts.
+- Never say a person is "healthy" or "out of danger".
+- Never blend unverified remedies (such as papaya leaf juice for dengue) with approved guidance.
+- Never replace a licensed doctor; always cite the source document name and section when supported.
 - If language is Telugu ('te'), write all fields in clear, natural Telugu (తెలుగు).`;
 
   const prompt = `User question: "${text}"
@@ -2453,8 +2456,8 @@ Return valid JSON only.`;
         conversation_id: conversationId,
         role: 'assistant',
         text: shortAnswer || (isTe
-          ? 'ఈ ప్రశ్నకు సమాధానం ఇవ్వడానికి ఆమోదిత పత్రాలలో తగినంత ఆధారం లేదు.'
-          : 'I do not have enough approved evidence in our reviewed sources to answer this question safely.'),
+          ? 'ఈ ప్రశ్నకు సమాధానం ఇవ్వడానికి మా సమీక్షించిన లైబ్రరీలో తగినంత ఆమోదిత ఆధారం లేదు.'
+          : "I don't have enough approved evidence in our reviewed library to answer this question."),
         spoken_text: isTe
           ? 'ఆమోదిత ఆధారాలు లేనందున ఈ ప్రశ్నకు సమాధానం ఇవ్వలేము.'
           : 'There is not enough approved evidence to answer this question safely.',
@@ -2520,14 +2523,14 @@ Return valid JSON only.`;
     if (evidenceStrength === 'Weak') {
       const conciseExcerpt = extractConciseSentences(primaryMatch.chunk.text, 130);
       if (isTe) {
-        shortAnswer = `పరిమిత ఆధారం మాత్రమే: మా సమీక్షించిన పత్రాలలో ${missingGapText || 'ఈ అంశం'} పై పూర్తి వివరాలు లేవు. సమీప సమాచారం: ${conciseExcerpt}`;
+        shortAnswer = `పరిమిత ఆధారం మాత్రమే — ఈ ప్రశ్నకు పూర్తి సమాధానం ఇవ్వడానికి మా సమీక్షించిన లైబ్రరీలో తగినంత ఆధారం లేదు (${missingGapText || 'ఈ అంశం'} కవర్ కాలేదు). సమీప సమాచారం: ${conciseExcerpt}`;
         detailedExplanation = `గమనిక: మా పత్రాలు మీ పూర్తి ప్రశ్నను కవర్ చేయవు. సమీపంలో ఉన్న ధృవీకరించిన సారాంశం (${primaryMatch.doc.title}) మాత్రమే క్రింద ఇవ్వబడింది:\n\n${primaryMatch.chunk.text}`;
         questionsForDoctor = [
           'నా నిర్దిష్ట ప్రశ్నకు అధికారిక వైద్య మార్గదర్శకాలు ఏమిటి?',
           'ఈ అంశంపై నేను ఎలాంటి జాగ్రత్తలు తీసుకోవాలి?'
         ];
       } else {
-        shortAnswer = `Limited approved evidence: our reviewed sources do not cover ${missingGapText || 'all aspects of your question'}. Closest verified note: ${conciseExcerpt}`;
+        shortAnswer = `I don't have enough approved evidence in our reviewed library to answer this completely (sources do not cover: ${missingGapText || 'all aspects of your question'}). Closest verified note from ${primaryMatch.doc.title}: ${conciseExcerpt}`;
         detailedExplanation = `Verified Excerpt Only (Incomplete Match): Our reviewed documents do not address ${missingGapText || 'your specific claim'}. Below is the exact approved passage from ${primaryMatch.doc.title}:\n\n"${primaryMatch.chunk.text}"`;
         questionsForDoctor = [
           'What official clinical guidelines address the parts not covered here?',

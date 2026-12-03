@@ -26,6 +26,7 @@ import { AnswerCard } from '../components/AnswerCard';
 import { SourceModal } from '../components/SourceModal';
 import { ReportModal } from '../components/ReportModal';
 import { TRANSLATIONS } from '../locales/translations';
+import heroIllustration from '../assets/images/arogya_voice_hero_1796321235649.jpg';
 
 interface AskPageProps {
   currentConversation: Conversation | null;
@@ -437,8 +438,13 @@ export const AskPage: React.FC<AskPageProps> = ({
         {messages.length === 0 ? (
           /* Empty State Welcome Guidance */
           <div className="py-6 sm:py-8 text-center space-y-4 max-w-2xl mx-auto">
-            <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200/80 flex items-center justify-center text-teal-800 mx-auto shadow-2xs">
-              <Sparkles className="w-6 h-6 text-teal-700" />
+            <div className="max-w-xs sm:max-w-sm mx-auto rounded-2xl overflow-hidden border border-teal-100/90 shadow-xs bg-slate-50">
+              <img
+                src={heroIllustration}
+                alt="Arogya Voice healthcare voice assistant illustration"
+                referrerPolicy="no-referrer"
+                className="w-full aspect-video object-cover block"
+              />
             </div>
 
             <div className="space-y-1.5">

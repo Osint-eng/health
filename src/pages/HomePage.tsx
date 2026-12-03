@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Conversation, Language } from '../types';
 import { TRANSLATIONS } from '../locales/translations';
+import heroIllustration from '../assets/images/arogya_voice_hero_1796321235649.jpg';
 
 interface HomePageProps {
   language: Language;
@@ -111,6 +112,15 @@ export const HomePage: React.FC<HomePageProps> = ({
               ? 'చాలా ఆరోగ్య AIలు సమాధానం చెప్పడానికి ప్రయత్నిస్తాయి. ఆరోగ్య వాయిస్ మాత్రం ఆమోదిత ఆధారాలు బలంగా ఉన్నప్పుడే సమాధానం ఇస్తుంది.'
               : 'Most health AIs try to answer. Arogya Voice answers only when approved evidence is strong enough.'}
           </p>
+        </div>
+
+        <div className="max-w-md mx-auto rounded-2xl overflow-hidden border border-teal-100/90 shadow-xs bg-slate-50">
+          <img
+            src={heroIllustration}
+            alt="Arogya Voice calm medical waveform and heart emblem illustration"
+            referrerPolicy="no-referrer"
+            className="w-full aspect-video object-cover block"
+          />
         </div>
 
         {/* Single Effortless Guest-First Entry Actions */}
