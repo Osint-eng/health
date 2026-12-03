@@ -36,7 +36,7 @@ const ROOT_DIR = path.basename(__dirname) === 'dist' ? path.resolve(__dirname, '
 
 const app = express();
 app.set('trust proxy', 1);
-const PORT = process.env.PORT || 3000;
+const PORT = 3000;
 const MAX_MESSAGE_LENGTH = 1000;
 const MAX_ADMIN_DOC_LENGTH = 50000;
 const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
@@ -3896,7 +3896,8 @@ async function startServer() {
       server: {
         middlewareMode: true,
         host: '0.0.0.0',
-        port: Number(PORT),
+        port: PORT,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
       },
       appType: 'spa',
     });
@@ -3909,9 +3910,9 @@ async function startServer() {
     });
   }
 
-  const portNum = Number(PORT) || 3000;
+  const portNum = 3000;
   app.listen(portNum, '0.0.0.0', () => {
-    console.log(`[Arogya Voice Server] Running on http://localhost:${portNum}`);
+    console.log(`[Arogya Voice Server] Running on http://0.0.0.0:${portNum}`);
   });
 }
 
