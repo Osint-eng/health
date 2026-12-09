@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfileDoc": {
+      "title": "UserProfileDoc",
+      "description": "Authenticated user profile and optional Emergency Medical ID stored per Firebase user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "te"],
+          "description": "Preferred UI and voice language."
+        },
+        "bloodGroup": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Blood group for Emergency Medical ID."
+        },
+        "allergies": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Reported allergies."
+        },
+        "chronicConditions": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Chronic medical conditions."
+        },
+        "emergencyContactName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Emergency family/caregiver contact name."
+        },
+        "emergencyContactPhone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Emergency family/caregiver contact phone."
+        },
+        "abhaId": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional 14-digit ABHA Health ID reference."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "SavedRecordDoc": {
+      "title": "SavedRecordDoc",
+      "description": "Persisted user insight record from document analysis, deep research, live translation, or symptom triage.",
+      "type": "object",
+      "properties": {
+        "recordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier for the saved record."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the owning user."
+        },
+        "recordType": {
+          "type": "string",
+          "enum": ["doc_analysis", "deep_research", "live_translation", "triage_log"],
+          "description": "Category of saved record."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Record headline."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Bounded summary text."
+        },
+        "sourceName": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Uploaded file name, target language, or source title."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "te"],
+          "description": "Language of the saved record."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived"],
+          "description": "Lifecycle status of the record (archived is terminal)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "recordId",
+        "ownerUid",
+        "recordType",
+        "title",
+        "summary",
+        "language",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfileDoc"
+      },
+      "description": "Owner-only user profile and optional Emergency Medical ID."
+    },
+    "/users/{userId}/savedRecords/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/SavedRecordDoc"
+      },
+      "description": "Owner-only saved AI insights (document analyses, research reports, translation transcripts, triage logs)."
+    }
+  }
+}

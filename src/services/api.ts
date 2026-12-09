@@ -361,5 +361,68 @@ export const api = {
     if (!res.ok) throw new Error('Failed to reset demo data');
     return res.json();
   },
+
+  async analyzeDocument(payload: {
+    fileName: string;
+    mimeType: string;
+    fileBase64: string;
+    question?: string;
+    language: Language;
+  }): Promise<{
+    model: string;
+    file_name: string;
+    mime_type: string;
+    document_type: string;
+    summary: string;
+    key_points: string[];
+    extracted_items: Array<{ label: string; value: string; section?: string }>;
+    answer: string;
+    limitations: string;
+    questions_to_ask_doctor: string[];
+    safety_warning: string;
+  }> {
+    const res = await apiFetch('/api/docs/analyze', {
+      method: 'POST',
+      jsonBody: payload,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Document analysis failed');
+    }
+    return data;
+  },
+
+  async startDeepResearch(payload: {
+    query: string;
+    language: Language;
+    previousInteractionId?: string;
+    collaborativePlanning?: boolean;
+  }): Promise<{ interactionId: string; status: string }> {
+    const res = await apiFetch('/api/research', {
+      method: 'POST',
+      jsonBody: payload,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Unable to start Deep Research');
+    }
+    return data;
+  },
+
+  async getDeepResearchStatus(interactionId: string): Promise<{
+    interactionId: string;
+    status: string;
+    error: string | null;
+    stepsCount: number;
+    timeline: Array<{ type: string; text: string }>;
+    reportText: string;
+  }> {
+    const res = await apiFetch(`/api/research/${encodeURIComponent(interactionId)}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed checking Deep Research status');
+    }
+    return data;
+  },
 };
 

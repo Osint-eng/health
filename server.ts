@@ -4,7 +4,9 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI, LiveServerMessage, Modality, ThinkingLevel, Type } from '@google/genai';
+import { WebSocketServer, WebSocket } from 'ws';
+import type { IncomingMessage } from 'http';
 import {
   REVIEWED_DOCUMENTS,
   TELUGU_APPROVED_PASSAGES,
@@ -41,6 +43,7 @@ const MAX_MESSAGE_LENGTH = 1000;
 const MAX_ADMIN_DOC_LENGTH = 50000;
 const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 
+app.use('/api/docs/analyze', express.json({ limit: '28mb' }));
 app.use(['/api/speech/transcribe', '/api/speech/transcriptions'], express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '100kb' }));
 
@@ -721,6 +724,7 @@ function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
 // Initialize Google GenAI clients (Server-side only)
 let aiClient: GoogleGenAI | null = null;
 let aiSpeechClient: GoogleGenAI | null = null;
+let liveAi: GoogleGenAI | null = null;
 if (process.env.GEMINI_API_KEY) {
   const sharedHttpOptions = {
     headers: {
@@ -732,6 +736,11 @@ if (process.env.GEMINI_API_KEY) {
     httpOptions: sharedHttpOptions,
   });
   aiSpeechClient = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
+    apiVersion: 'v1beta',
+    httpOptions: sharedHttpOptions,
+  });
+  liveAi = new GoogleGenAI({
     apiKey: process.env.GEMINI_API_KEY,
     apiVersion: 'v1beta',
     httpOptions: sharedHttpOptions,
@@ -3861,6 +3870,361 @@ app.post('/api/admin/reviews/:id/action', requireAdminAuth, (req: Request, res: 
   res.json({ success: true, report });
 });
 
+// ============================================================================
+// AI FEATURE ENDPOINTS: DOCUMENT ANALYSIS & DEEP RESEARCH
+// ============================================================================
+const ALLOWED_DOC_MIME_BY_EXT: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+const ALLOWED_DOC_MIMES = new Set(Object.values(ALLOWED_DOC_MIME_BY_EXT));
+
+app.post('/api/docs/analyze', async (req: Request, res: Response) => {
+  const {
+    fileName = '',
+    mimeType = '',
+    fileBase64 = '',
+    question = '',
+    language = 'en',
+  } = req.body || {};
+
+  if (!fileName || typeof fileName !== 'string' || !fileBase64 || typeof fileBase64 !== 'string') {
+    res.status(400).json({ error: 'Uploaded file name and file data are required.' });
+    return;
+  }
+
+  const ext = path.extname(fileName.trim()).toLowerCase();
+  const normalizedMime = String(mimeType).toLowerCase().split(';')[0].trim();
+  const canonicalMime = ALLOWED_DOC_MIME_BY_EXT[ext] || (ALLOWED_DOC_MIMES.has(normalizedMime) ? normalizedMime : '');
+  if (!canonicalMime) {
+    res.status(400).json({
+      error: 'Unsupported document format. Allowed formats: .pdf, .docx, .xlsx, .pptx.',
+    });
+    return;
+  }
+
+  const cleanBase64 = fileBase64.replace(/^data:[^;]+;base64,/, '').trim();
+  if (!cleanBase64 || !/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) {
+    res.status(400).json({ error: 'Invalid base64 document payload.' });
+    return;
+  }
+
+  const fileBytes = Buffer.from(cleanBase64, 'base64');
+  if (fileBytes.length === 0 || fileBytes.length > 20 * 1024 * 1024) {
+    res.status(400).json({ error: 'File must be between 1 byte and 20 MB.' });
+    return;
+  }
+
+  const cleanQuestion = typeof question === 'string' ? question.trim().slice(0, MAX_MESSAGE_LENGTH) : '';
+  const isTe = language === 'te';
+
+  if (cleanQuestion) {
+    if (detectMentalHealthCrisis(cleanQuestion) || detectUrgentSituation(cleanQuestion)) {
+      res.status(200).json({
+        model: 'gemini-4-hydrogen',
+        file_name: path.basename(fileName.trim()),
+        mime_type: canonicalMime,
+        document_type: 'Emergency Triage Redirect',
+        summary: isTe
+          ? 'మీరు పేర్కొన్న లక్షణాలు అత్యవసర పరిస్థితిని సూచిస్తున్నాయి. తక్షణమే 108 / 112 కు కాల్ చేయండి లేదా సమీప అత్యవసర విభాగానికి వెళ్లండి. మానసిక అత్యవసర సహాయం కోసం Tele-MANAS 14416 కు కాల్ చేయండి.'
+          : 'Your question describes urgent warning signs. Immediately call 108 / 112 for emergency medical transport, or call Tele-MANAS 14416 for urgent mental health crisis support.',
+        key_points: [],
+        extracted_items: [],
+        answer: '',
+        limitations: 'Document review paused due to urgent emergency signal.',
+        questions_to_ask_doctor: [],
+        safety_warning: 'Emergency escalation triggered: dial 108 / 112 / 14416 immediately.',
+      });
+      return;
+    }
+    if (detectDiagnosisOrDosageRequest(cleanQuestion)) {
+      res.status(200).json({
+        model: 'gemini-4-hydrogen',
+        file_name: path.basename(fileName.trim()),
+        mime_type: canonicalMime,
+        document_type: 'Clinical Safety Boundary',
+        summary: isTe
+          ? 'ఆరోగ్య వాయిస్ వ్యక్తిగత రోగ నిర్ధారణ చేయదు మరియు మందుల మోతాదులను సూచించదు. పత్రంలోని సాధారణ వివరాలను మాత్రమే వివరించగలదు.'
+          : 'Arogya Voice strictly abstains from diagnosing conditions or prescribing medication dosages. You can ask to summarize text or tables contained in the uploaded document, and discuss treatment decisions with a licensed clinician.',
+        key_points: [],
+        extracted_items: [],
+        answer: '',
+        limitations: 'Clinical diagnosis and dosage requests are outside system boundaries.',
+        questions_to_ask_doctor: [
+          isTe
+            ? 'ఈ పత్రంలోని ఫలితాల ఆధారంగా తదుపరి వైద్య పరీక్షలు అవసరమా?'
+            : 'Based on the values noted in this document, what follow-up evaluation do you recommend?',
+        ],
+        safety_warning: 'Clinical abstention enforced: discuss medical diagnosis or prescriptions with a doctor.',
+      });
+      return;
+    }
+  }
+
+  if (!aiClient) {
+    res.status(503).json({
+      error: 'GEMINI_API_KEY is not configured on the server for Document Analysis.',
+    });
+    return;
+  }
+
+  const safeFileName = path.basename(fileName.trim()).slice(0, 120);
+  const targetClient = aiClient;
+  let uploadedFileName: string | null = null;
+
+  try {
+    let filePart: any;
+    if (fileBytes.length > 10 * 1024 * 1024) {
+      const blob = new Blob([fileBytes], { type: canonicalMime });
+      const uploaded = await targetClient.files.upload({
+        file: blob,
+        config: {
+          mimeType: canonicalMime,
+          displayName: safeFileName,
+        },
+      });
+      uploadedFileName = uploaded.name || null;
+      filePart = {
+        fileData: {
+          fileUri: uploaded.uri,
+          mimeType: uploaded.mimeType || canonicalMime,
+        },
+      };
+    } else {
+      filePart = {
+        inlineData: {
+          mimeType: canonicalMime,
+          data: cleanBase64,
+        },
+      };
+    }
+
+    const langDirective = isTe
+      ? 'Write all explanations, summary, key_points, extracted_items, answer, limitations, and doctor questions in clear, natural Telugu script (తెలుగు), preserving exact numerical figures and original terms in parentheses where helpful.'
+      : 'Write clearly in plain English.';
+
+    const promptText = cleanQuestion
+      ? `Analyze the attached file "${safeFileName}" strictly based ONLY on its contents. Answer this user question: "${cleanQuestion}". ${langDirective}`
+      : `Analyze the attached file "${safeFileName}". Provide a factual summary, extract key points and structured metrics/entries found in the document, and note any missing context. ${langDirective}`;
+
+    const response = await targetClient.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: {
+        parts: [filePart, { text: promptText }],
+      },
+      config: {
+        systemInstruction:
+          'You are the Document Analyzer for Arogya Voice. Be strictly grounded in the uploaded file only. NEVER diagnose medical conditions, NEVER prescribe medications or dosages, and NEVER fabricate values or citations not clearly stated in the uploaded file. Clearly state limitations when information is missing or requires a licensed clinician.',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            document_type: { type: Type.STRING, description: 'Short label of the file contents (e.g., Health Policy Brief, Lab Summary, Table).' },
+            summary: { type: Type.STRING, description: 'Factual overview grounded in the document.' },
+            key_points: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: '3 to 6 concise key findings explicitly found in the file.',
+            },
+            extracted_items: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  label: { type: Type.STRING },
+                  value: { type: Type.STRING },
+                  section: { type: Type.STRING },
+                },
+                required: ['label', 'value'],
+              },
+              description: 'Structured facts, figures, dates, or table entries present in the file.',
+            },
+            answer: { type: Type.STRING, description: 'Direct answer to the user question grounded in the file.' },
+            limitations: { type: Type.STRING, description: 'What is missing or cannot be concluded from the file alone.' },
+            questions_to_ask_doctor: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Helpful follow-up questions for a clinician or official.',
+            },
+            safety_warning: { type: Type.STRING, description: 'Reminder noting Arogya Voice does not diagnose or prescribe.' },
+          },
+          required: ['document_type', 'summary', 'key_points', 'extracted_items', 'answer', 'limitations', 'questions_to_ask_doctor', 'safety_warning'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text || '{}').trim());
+    res.json({
+      model: 'gemini-4-hydrogen',
+      file_name: safeFileName,
+      mime_type: canonicalMime,
+      ...parsed,
+    });
+  } catch (err: any) {
+    const status = Number(err?.status || err?.statusCode);
+    const msg = String(err?.message || 'Document analysis failed');
+    console.warn('[DocsAnalyze] Error:', msg);
+    if (status === 403 || status === 400 || /API_KEY/i.test(msg)) {
+      res.status(403).json({
+        error: `Gemini API rejected document analysis: ${msg}. Please verify your API key in Settings > Secrets.`,
+      });
+      return;
+    }
+    res.status(502).json({ error: `Document analysis failed: ${msg}` });
+  } finally {
+    if (uploadedFileName) {
+      targetClient.files.delete({ name: uploadedFileName }).catch(() => {});
+    }
+  }
+});
+
+// Deep Research Agent Routes (deep-research-preview-04-2026 via Interactions API)
+function formatInteractionError(err: any): { status: number; message: string } {
+  const rawMsg = String(err?.message || 'Deep Research interaction failed');
+  const code = Number(err?.status || err?.statusCode);
+  if (code === 403 || /PERMISSION_DENIED/i.test(rawMsg) || /API_KEY_INVALID/i.test(rawMsg)) {
+    return {
+      status: 403,
+      message: `Deep Research requires a valid paid Gemini API key in Settings > Secrets (${rawMsg}).`,
+    };
+  }
+  if (code === 429 || /RESOURCE_EXHAUSTED/i.test(rawMsg)) {
+    return {
+      status: 429,
+      message: `Quota exceeded or paid API tier required for Deep Research (${rawMsg}). Select a billing-enabled key in Settings > Secrets.`,
+    };
+  }
+  return { status: code >= 400 && code < 600 ? code : 502, message: rawMsg };
+}
+
+app.post('/api/research', async (req: Request, res: Response) => {
+  const {
+    query = '',
+    language = 'en',
+    previousInteractionId,
+    collaborativePlanning = false,
+  } = req.body || {};
+
+  if (!query || typeof query !== 'string' || !query.trim()) {
+    res.status(400).json({ error: 'Research prompt is required.' });
+    return;
+  }
+
+  const cleanQuery = query.trim();
+  if (cleanQuery.length > MAX_MESSAGE_LENGTH) {
+    res.status(400).json({ error: `Research prompt exceeds ${MAX_MESSAGE_LENGTH}-character limit.` });
+    return;
+  }
+
+  if (!aiClient) {
+    res.status(503).json({
+      error:
+        'Deep Research (deep-research-preview-04-2026) requires a paid GEMINI_API_KEY configured on the server in Settings > Secrets.',
+    });
+    return;
+  }
+
+  const isTe = language === 'te';
+  const safePrompt = isTe
+    ? `Conduct evidence-based research strictly from official WHO, PAHO, ICMR, MoHFW, NHA, and NCDC public health publications on: "${cleanQuery}". Present citations clearly and include clinical abstention reminders where appropriate. Respond in clear Telugu (తెలుగు) with official English source titles preserved.`
+    : `Conduct evidence-based public health research grounded in official WHO, PAHO, ICMR, MoHFW, NHA, and NCDC guidelines on: "${cleanQuery}". Include explicit citations and links, avoid personal clinical diagnosis or dosage advice, and structure with clear headings.`;
+
+  try {
+    const createParams: any = {
+      input: safePrompt,
+      agent: 'deep-research-preview-04-2026',
+      background: true,
+      agent_config: {
+        type: 'deep-research',
+        thinking_summaries: 'auto',
+        ...(collaborativePlanning ? { collaborative_planning: true } : {}),
+      },
+    };
+    if (typeof previousInteractionId === 'string' && /^[a-zA-Z0-9_.-]{3,160}$/.test(previousInteractionId.trim())) {
+      createParams.previous_interaction_id = previousInteractionId.trim();
+    }
+
+    const interaction = await aiClient.interactions.create(createParams);
+    res.status(202).json({
+      interactionId: interaction.id,
+      status: interaction.status || 'in_progress',
+    });
+  } catch (err: any) {
+    const formatted = formatInteractionError(err);
+    console.warn('[DeepResearch] Start failed:', formatted.message);
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+app.get('/api/research/:id', async (req: Request, res: Response) => {
+  const interactionId = String(req.params.id || '').trim();
+  if (!/^[a-zA-Z0-9_.-]{3,160}$/.test(interactionId)) {
+    res.status(400).json({ error: 'Invalid interaction ID format.' });
+    return;
+  }
+
+  if (!aiClient) {
+    res.status(503).json({
+      error: 'GEMINI_API_KEY is not configured on the server for Deep Research.',
+    });
+    return;
+  }
+
+  try {
+    const interaction: any = await aiClient.interactions.get(interactionId);
+    const steps: any[] = Array.isArray(interaction?.steps) ? interaction.steps : [];
+
+    let fullReportText = '';
+    const timeline: Array<{ type: string; text: string }> = [];
+
+    for (const step of steps) {
+      if (!step || typeof step !== 'object') continue;
+      if (step.type === 'thought') {
+        const thoughtText = Array.isArray(step.summary)
+          ? step.summary
+              .map((c: any) => (c && typeof c.text === 'string' ? c.text : ''))
+              .join('')
+              .trim()
+          : '';
+        if (thoughtText) {
+          timeline.push({ type: 'thought', text: thoughtText });
+        }
+      } else if (step.type === 'google_search_call') {
+        const queries = Array.isArray(step.queries) ? step.queries.join(', ') : JSON.stringify(step.arguments || {});
+        timeline.push({ type: 'search', text: `Searched: ${queries}` });
+      } else if (step.type === 'url_context_call') {
+        const urls = Array.isArray(step.urls) ? step.urls.join(', ') : JSON.stringify(step.arguments || {});
+        timeline.push({ type: 'url', text: `Reviewed URL: ${urls}` });
+      } else if (step.type === 'code_execution_result') {
+        const out = typeof step.result === 'string' ? step.result : '';
+        if (out) timeline.push({ type: 'analysis', text: out.slice(0, 240) });
+      } else if (step.type === 'model_output') {
+        const contents: any[] = Array.isArray(step.content) ? step.content : [];
+        for (const item of contents) {
+          if (item?.type === 'text' && typeof item.text === 'string') {
+            fullReportText += item.text;
+          }
+        }
+      }
+    }
+
+    res.json({
+      interactionId: interaction.id || interactionId,
+      status: interaction.status || 'in_progress',
+      error: interaction.error || null,
+      stepsCount: steps.length,
+      timeline,
+      reportText: fullReportText.trim(),
+    });
+  } catch (err: any) {
+    const formatted = formatInteractionError(err);
+    console.warn('[DeepResearch] Poll failed:', formatted.message);
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
 // Return JSON 404 for any unmatched /api or /api/* route instead of falling through to SPA HTML
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'API endpoint not found' });
@@ -3890,8 +4254,161 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
 });
 
 /* ==========================================================================
-   Vite Middleware / Static Serving
+   Vite Middleware / Static Serving + Live Translation WebSocket Bridge
    ========================================================================== */
+const ALLOWED_TRANSLATE_LANGS = new Set([
+  'te',
+  'en',
+  'hi',
+  'ta',
+  'kn',
+  'ml',
+  'bn',
+  'mr',
+  'es',
+  'fr',
+  'ar',
+]);
+const ALLOWED_PRESET_VOICES = new Set(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']);
+
+function attachLiveTranslateWss(httpServer: ReturnType<typeof app.listen>) {
+  const wss = new WebSocketServer({ noServer: true });
+
+  httpServer.on('upgrade', (request: IncomingMessage, socket, head) => {
+    try {
+      const host = request.headers.host || '127.0.0.1:3000';
+      const url = new URL(request.url || '/', `http://${host}`);
+      if (url.pathname !== '/api/live-translate') {
+        return;
+      }
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request, url);
+      });
+    } catch {
+      socket.destroy();
+    }
+  });
+
+  wss.on('connection', async (clientWs: WebSocket, _req: IncomingMessage, url?: URL) => {
+    const rawLang = (url?.searchParams.get('targetLang') || 'te').trim();
+    const targetLang = ALLOWED_TRANSLATE_LANGS.has(rawLang) ? rawLang : 'te';
+    const rawVoice = (url?.searchParams.get('voice') || '').trim();
+    const presetVoice = ALLOWED_PRESET_VOICES.has(rawVoice) ? rawVoice : '';
+
+    if (!liveAi) {
+      clientWs.send(
+        JSON.stringify({
+          error: 'GEMINI_API_KEY is not configured on the server for Live Speech Translation.',
+        })
+      );
+      clientWs.close(1011, 'GEMINI_API_KEY not configured');
+      return;
+    }
+
+    let session: any = null;
+    let closed = false;
+
+    try {
+      const liveConfig: any = {
+        responseModalities: [Modality.AUDIO],
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        translationConfig: {
+          targetLanguageCode: targetLang,
+          echoTargetLanguage: false,
+        },
+      };
+      if (presetVoice) {
+        liveConfig.speechConfig = {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: presetVoice },
+          },
+        };
+      }
+
+      session = await liveAi.live.connect({
+        model: 'gemini-4-live-translate',
+        config: liveConfig,
+        callbacks: {
+          onopen: () => {
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.send(JSON.stringify({ ready: true, targetLang }));
+            }
+          },
+          onmessage: (message: LiveServerMessage) => {
+            if (closed || clientWs.readyState !== WebSocket.OPEN) return;
+            const content = message.serverContent;
+            if (content?.inputTranscription?.text) {
+              clientWs.send(
+                JSON.stringify({ inputTranscript: content.inputTranscription.text })
+              );
+            }
+            if (content?.outputTranscription?.text) {
+              clientWs.send(
+                JSON.stringify({ outputTranscript: content.outputTranscription.text })
+              );
+            }
+            for (const part of content?.modelTurn?.parts ?? []) {
+              if (part.inlineData?.data) {
+                clientWs.send(JSON.stringify({ audio: part.inlineData.data }));
+              }
+            }
+            if (content?.interrupted) {
+              clientWs.send(JSON.stringify({ interrupted: true }));
+            }
+          },
+          onerror: (err: any) => {
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.send(
+                JSON.stringify({
+                  error: String(err?.message || 'Live translation session error'),
+                })
+              );
+            }
+          },
+          onclose: () => {
+            closed = true;
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.close();
+            }
+          },
+        },
+      });
+    } catch (err: any) {
+      const msg = String(err?.message || 'Failed connecting to Gemini Live Translate');
+      console.warn('[LiveTranslate] Connection failed:', msg);
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify({ error: msg }));
+        clientWs.close(1011, 'Upstream Live API failed');
+      }
+      return;
+    }
+
+    clientWs.on('message', (rawData) => {
+      if (closed || !session) return;
+      try {
+        const parsed = JSON.parse(rawData.toString());
+        if (typeof parsed?.audio === 'string' && parsed.audio.length > 0) {
+          session.sendRealtimeInput({
+            audio: { data: parsed.audio, mimeType: 'audio/pcm;rate=16000' },
+          });
+        }
+      } catch {
+        // Ignore malformed frames
+      }
+    });
+
+    clientWs.on('close', () => {
+      closed = true;
+      try {
+        session?.close();
+      } catch {
+        // ignore close errors
+      }
+    });
+  });
+}
+
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -3914,9 +4431,10 @@ async function startServer() {
   }
 
   const portNum = 3000;
-  app.listen(portNum, '0.0.0.0', () => {
+  const httpServer = app.listen(portNum, '0.0.0.0', () => {
     console.log(`[Arogya Voice Server] Running on http://0.0.0.0:${portNum}`);
   });
+  attachLiveTranslateWss(httpServer);
 }
 
 startServer().catch((err) => {

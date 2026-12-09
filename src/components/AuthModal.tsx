@@ -10,9 +10,12 @@ import {
   AlertCircle,
   ShieldPlus,
   UserPlus,
+  LogOut,
+  Cloud,
 } from 'lucide-react';
 import { EmergencyMedicalId, Language, UserProfile } from '../types';
 import { DEMO_PERSONAS } from '../data/demoPersonas';
+import { useFirebase } from '../contexts/FirebaseContext';
 
 interface AuthModalProps {
   language: Language;
@@ -31,35 +34,52 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSelectPersona,
   onResetDemoData,
 }) => {
-  const [activeTab, setActiveTab] = useState<'personas' | 'profile'>('personas');
+  const {
+    firebaseUser,
+    cloudProfile,
+    authLoading,
+    authError,
+    signInGoogle,
+    signOut,
+    syncProfileToCloud,
+  } = useFirebase();
+
+  const [activeTab, setActiveTab] = useState<'personas' | 'profile'>(
+    firebaseUser ? 'profile' : 'personas'
+  );
   const [resetting, setResetting] = useState(false);
   const [resetMessage, setResetMessage] = useState('');
+  const [savingCloud, setSavingCloud] = useState(false);
   const isTe = language === 'te';
 
-  // Local sign-in & Emergency Medical ID form state
+  // Sign-in & Emergency Medical ID form state
   const [name, setName] = useState(
-    currentUser.id === 'user_guest' ? '' : currentUser.name
+    cloudProfile?.displayName ||
+      firebaseUser?.displayName ||
+      (currentUser.id === 'user_guest' ? '' : currentUser.name)
   );
   const [phone, setPhone] = useState(currentUser.phone || '');
   const [preferredLang, setPreferredLang] = useState<Language>(
-    currentUser.preferred_language || language
+    cloudProfile?.preferredLanguage || currentUser.preferred_language || language
   );
   const [bloodGroup, setBloodGroup] = useState(
-    currentUser.medical_id?.blood_group || 'O+'
+    cloudProfile?.bloodGroup || currentUser.medical_id?.blood_group || 'O+'
   );
   const [allergies, setAllergies] = useState(
-    currentUser.medical_id?.allergies || ''
+    cloudProfile?.allergies || currentUser.medical_id?.allergies || ''
   );
   const [chronicConditions, setChronicConditions] = useState(
-    currentUser.medical_id?.chronic_conditions || ''
+    cloudProfile?.chronicConditions || currentUser.medical_id?.chronic_conditions || ''
   );
   const [emergencyContactName, setEmergencyContactName] = useState(
-    currentUser.medical_id?.emergency_contact_name || ''
+    cloudProfile?.emergencyContactName || currentUser.medical_id?.emergency_contact_name || ''
   );
   const [emergencyContactPhone, setEmergencyContactPhone] = useState(
-    currentUser.medical_id?.emergency_contact_phone || ''
+    cloudProfile?.emergencyContactPhone || currentUser.medical_id?.emergency_contact_phone || ''
   );
-  const [abhaId, setAbhaId] = useState(currentUser.medical_id?.abha_id || '');
+  const [abhaId, setAbhaId] = useState(
+    cloudProfile?.abhaId || currentUser.medical_id?.abha_id || ''
+  );
   const [formError, setFormError] = useState('');
 
   const handleSelect = (persona: UserProfile) => {
@@ -67,7 +87,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     onClose();
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleGoogleLogin = async () => {
+    setFormError('');
+    const user = await signInGoogle(language);
+    if (user) {
+      const signedProfile: UserProfile = {
+        id: user.uid,
+        name: user.displayName || 'Google Member',
+        email: user.email || undefined,
+        role: 'patient',
+        badge: 'Google Verified',
+        organization: 'Firebase Cloud Sync',
+        preferred_language: preferredLang,
+        avatar_color: 'bg-teal-700',
+        medical_id: currentUser.medical_id,
+        permissions: {
+          can_ask: true,
+          can_browse_library: true,
+          can_submit_feedback: true,
+          can_ingest_documents: false,
+          can_approve_documents: false,
+          can_resolve_reviews: false,
+          can_run_evals: false,
+        },
+      };
+      onSelectPersona(signedProfile);
+      setName(signedProfile.name);
+      setActiveTab('profile');
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    await signOut();
+    onSelectPersona(DEMO_PERSONAS[0]);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
@@ -88,8 +143,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       abha_id: abhaId.trim() || undefined,
     };
 
+    if (firebaseUser) {
+      setSavingCloud(true);
+      try {
+        await syncProfileToCloud({
+          displayName: trimmedName,
+          preferredLanguage: preferredLang,
+          medicalId,
+        });
+      } catch (err: any) {
+        setFormError(err?.message || 'Failed saving profile to cloud.');
+        setSavingCloud(false);
+        return;
+      }
+      setSavingCloud(false);
+    }
+
     const isExistingDemo = DEMO_PERSONAS.some((p) => p.id === currentUser.id && p.id !== 'user_guest');
-    const updatedUser: UserProfile = isExistingDemo && currentUser.name === trimmedName
+    const updatedUser: UserProfile = isExistingDemo && currentUser.name === trimmedName && !firebaseUser
       ? {
           ...currentUser,
           phone: phone.trim() || currentUser.phone,
@@ -97,12 +168,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           medical_id: medicalId,
         }
       : {
-          id: `user_custom_${trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+          id: firebaseUser
+            ? firebaseUser.uid
+            : `user_custom_${trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
           name: trimmedName,
+          email: firebaseUser?.email || undefined,
           phone: phone.trim() || undefined,
           role: 'patient',
-          badge: 'Signed-In Member',
-          organization: 'Personal Health Profile',
+          badge: firebaseUser ? 'Google Verified' : 'Signed-In Member',
+          organization: firebaseUser ? 'Firebase Cloud Sync' : 'Personal Health Profile',
           preferred_language: preferredLang,
           avatar_color: 'bg-teal-700',
           medical_id: medicalId,
@@ -162,10 +236,60 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </h3>
           <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
             {isTe
-              ? 'అతిథిగా కొనసాగండి లేదా డెమో పాత్రలు & అత్యవసర వైద్య ఐడిని జోడించండి.'
-              : 'Guest access works with zero login. Optionally switch roles or save an Emergency Medical ID on this device.'}
+              ? 'అతిథిగా కొనసాగండి లేదా Google సైన్-ఇన్ ద్వారా మీ మెడికల్ ఐడి & రికార్డులను క్లౌడ్‌లో భద్రపరచండి.'
+              : 'Guest access works with zero login. Sign in with Google to sync your Medical ID and saved insights in Firebase.'}
           </p>
         </div>
+
+        {/* Firebase Google Sign-In Card */}
+        <div className="mb-4 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+          {firebaseUser ? (
+            <>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 flex items-center space-x-1.5 truncate">
+                  <Cloud className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                  <span className="truncate">{firebaseUser.displayName || firebaseUser.email}</span>
+                </div>
+                <div className="text-[11px] text-slate-500 truncate">{firebaseUser.email}</div>
+              </div>
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={handleGoogleSignOut}
+                className="px-3 py-1.5 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-700 hover:text-rose-700 rounded-xl text-xs font-bold flex items-center space-x-1 shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{isTe ? 'సైన్ అవుట్' : 'Sign Out'}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900">
+                  {isTe ? 'Google ఖాతాతో క్లౌడ్ సింక్' : 'Cloud Sync via Google'}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  {isTe ? 'మీ ప్రొఫైల్ & విశ్లేషణలను సేవ్ చేయండి.' : 'Persist Medical ID, docs & reports securely.'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={handleGoogleLogin}
+                className="px-3.5 py-2 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white rounded-xl text-xs font-bold shrink-0 shadow-2xs"
+              >
+                {authLoading ? 'Connecting...' : isTe ? 'Googleతో సైన్ ఇన్' : 'Sign in with Google'}
+              </button>
+            </>
+          )}
+        </div>
+
+        {authError && (
+          <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-700 mb-4 flex items-center space-x-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{authError}</span>
+          </div>
+        )}
 
         {/* Tab Switcher */}
         <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-2xl mb-5">
@@ -455,17 +579,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <div className="flex items-center justify-between pt-2">
               <span className="text-[11px] text-slate-400">
-                {isTe
+                {firebaseUser
+                  ? isTe
+                    ? 'Firebase క్లౌడ్ & పరికరంలో సేవ్ చేయబడుతుంది.'
+                    : 'Synced to Firebase & saved locally.'
+                  : isTe
                   ? 'పరికరంలో మాత్రమే స్థానికంగా సేవ్ చేయబడుతుంది.'
                   : 'Stored locally on this device only.'}
               </span>
               <button
                 type="submit"
-                className="px-5 py-2.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center space-x-1.5"
+                disabled={savingCloud}
+                className="px-5 py-2.5 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center space-x-1.5"
               >
                 <UserPlus className="w-3.5 h-3.5" />
                 <span>
-                  {isTe ? 'ప్రొఫైల్ & మెడికల్ ఐడి సేవ్ చేయండి' : 'Save Profile & Medical ID'}
+                  {savingCloud
+                    ? 'Saving...'
+                    : isTe
+                    ? 'ప్రొఫైల్ & మెడికల్ ఐడి సేవ్ చేయండి'
+                    : 'Save Profile & Medical ID'}
                 </span>
               </button>
             </div>
