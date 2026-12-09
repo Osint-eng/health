@@ -11,7 +11,6 @@ import {
   ClipboardCheck,
   Languages,
   FileText,
-  Globe2,
 } from 'lucide-react';
 import { Language } from '../types';
 
@@ -21,7 +20,6 @@ export type NavTab =
   | 'ask'
   | 'translate'
   | 'docs'
-  | 'research'
   | 'library'
   | 'history'
   | 'settings'
@@ -47,7 +45,6 @@ export const Navigation: React.FC<NavigationProps> = ({
     { id: 'ask', labelEn: 'Ask Arogya', labelTe: 'ప్రశ్నించండి', mobileEn: 'Ask', mobileTe: 'ప్రశ్న', icon: Mic, highlight: true },
     { id: 'translate', labelEn: 'Live Translate', labelTe: 'లైవ్ అనువాదం', mobileEn: 'Translate', mobileTe: 'అనువాదం', icon: Languages },
     { id: 'docs', labelEn: 'Analyze Files', labelTe: 'ఫైల్ విశ్లేషణ', mobileEn: 'Docs', mobileTe: 'ఫైల్స్', icon: FileText },
-    { id: 'research', labelEn: 'Deep Research', labelTe: 'డీప్ రీసెర్చ్', mobileEn: 'Research', mobileTe: 'పరిశోధన', icon: Globe2 },
     { id: 'library', labelEn: 'Health Library', labelTe: 'లైబ్రరీ', mobileEn: 'Library', mobileTe: 'లైబ్రరీ', icon: BookOpen },
     { id: 'history', labelEn: 'Saved History', labelTe: 'భద్రపరిచినవి', mobileEn: 'Saved', mobileTe: 'భద్రత', icon: Bookmark },
     { id: 'settings', labelEn: 'Settings', labelTe: 'సెట్టింగ్‌లు', mobileEn: 'Settings', mobileTe: 'సెట్టింగ్స్', icon: Settings },

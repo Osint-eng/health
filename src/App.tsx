@@ -15,7 +15,6 @@ import { AdminPage } from './pages/AdminPage';
 import { SymptomTriagePage, TriageQuickLaunchRequest } from './pages/SymptomTriagePage';
 import { LiveTranslatePage } from './pages/LiveTranslatePage';
 import { DocumentAnalyzerPage } from './pages/DocumentAnalyzerPage';
-import { DeepResearchPage } from './pages/DeepResearchPage';
 import { OnboardingModal } from './components/OnboardingModal';
 import { AuthModal } from './components/AuthModal';
 import { useFirebase } from './contexts/FirebaseContext';
@@ -253,7 +252,6 @@ export default function App() {
                 onOpenTriage={() => setCurrentTab('triage')}
                 onOpenTranslate={() => setCurrentTab('translate')}
                 onOpenDocs={() => setCurrentTab('docs')}
-                onOpenResearch={() => setCurrentTab('research')}
               />
             )}
 
@@ -288,13 +286,6 @@ export default function App() {
                   setAutoRecordVoice(false);
                   setCurrentTab('ask');
                 }}
-              />
-            )}
-
-            {currentTab === 'research' && (
-              <DeepResearchPage
-                language={language}
-                onOpenAuth={() => setShowAuthModal(true)}
               />
             )}
 

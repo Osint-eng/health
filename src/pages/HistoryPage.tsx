@@ -95,8 +95,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {isTe
-              ? 'గత ప్రశ్నలు, క్లౌడ్‌లో సేవ్ చేసిన పత్రాల విశ్లేషణ & పరిశోధన నివేదికలు.'
-              : 'Review grounded Q&A threads alongside Firebase-synced document analyses and research reports.'}
+              ? 'గత ప్రశ్నలు మరియు క్లౌడ్‌లో సేవ్ చేసిన పత్రాల విశ్లేషణ & అనువాద రికార్డులు.'
+              : 'Review grounded Q&A threads alongside Firebase-synced document analyses and live translation records.'}
           </p>
         </div>
 
@@ -119,7 +119,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           <span>
             {isTe
               ? 'అతిథి మోడ్‌లో (Guest) చరిత్ర ప్రస్తుత సెషన్‌లో మాత్రమే భద్రపరచబడుతుంది. క్రాస్-డివైస్ సేవింగ్ కోసం Googleతో సైన్ ఇన్ చేయండి.'
-              : 'In Guest mode, inquiries stay in your active session. Sign in with Google from the profile menu to sync document analyses and research reports to Firebase.'}
+              : 'In Guest mode, inquiries stay in your active session. Sign in with Google from the profile menu to sync document analyses and translation transcripts to Firebase.'}
           </span>
         </div>
       ) : (
@@ -137,8 +137,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           {filteredCloud.length === 0 ? (
             <div className="p-4 bg-white rounded-2xl border border-slate-200 text-xs text-slate-500">
               {isTe
-                ? 'డాక్యుమెంట్ అనలైజర్, లైవ్ ట్రాన్స్‌లేట్ లేదా డీప్ రీసెర్చ్ నుండి "Save to Cloud" క్లిక్ చేయండి.'
-                : 'Click "Save to Cloud" inside Document Analyzer, Live Translate, or Deep Research to store reports here.'}
+                ? 'డాక్యుమెంట్ అనలైజర్ లేదా లైవ్ ట్రాన్స్‌లేట్ నుండి "Save to Cloud" క్లిక్ చేయండి.'
+                : 'Click "Save to Cloud" inside Document Analyzer or Live Translate to store reports here.'}
             </div>
           ) : (
             <div className="space-y-2.5">

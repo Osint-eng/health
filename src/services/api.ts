@@ -391,38 +391,5 @@ export const api = {
     }
     return data;
   },
-
-  async startDeepResearch(payload: {
-    query: string;
-    language: Language;
-    previousInteractionId?: string;
-    collaborativePlanning?: boolean;
-  }): Promise<{ interactionId: string; status: string }> {
-    const res = await apiFetch('/api/research', {
-      method: 'POST',
-      jsonBody: payload,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Unable to start Deep Research');
-    }
-    return data;
-  },
-
-  async getDeepResearchStatus(interactionId: string): Promise<{
-    interactionId: string;
-    status: string;
-    error: string | null;
-    stepsCount: number;
-    timeline: Array<{ type: string; text: string }>;
-    reportText: string;
-  }> {
-    const res = await apiFetch(`/api/research/${encodeURIComponent(interactionId)}`);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed checking Deep Research status');
-    }
-    return data;
-  },
 };
 

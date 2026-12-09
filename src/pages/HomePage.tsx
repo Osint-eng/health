@@ -13,7 +13,6 @@ import {
   ClipboardCheck,
   Languages,
   FileText,
-  Globe2,
 } from 'lucide-react';
 import { Conversation, Language } from '../types';
 import { TRANSLATIONS } from '../locales/translations';
@@ -31,7 +30,6 @@ interface HomePageProps {
   onOpenTriage?: () => void;
   onOpenTranslate?: () => void;
   onOpenDocs?: () => void;
-  onOpenResearch?: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -46,7 +44,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenTriage,
   onOpenTranslate,
   onOpenDocs,
-  onOpenResearch,
 }) => {
   const t = TRANSLATIONS[language];
   const isTe = language === 'te';
@@ -181,7 +178,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
 
         {/* AI Studio Workspaces Quick Strip */}
-        {(onOpenTranslate || onOpenDocs || onOpenResearch) && (
+        {(onOpenTranslate || onOpenDocs) && (
           <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center gap-2.5">
             {onOpenTranslate && (
               <button
@@ -201,16 +198,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               >
                 <FileText className="w-3.5 h-3.5 text-teal-700" />
                 <span>{isTe ? 'ఫైల్ & పత్ర విశ్లేషణ' : 'Analyze Docs & Files'}</span>
-              </button>
-            )}
-            {onOpenResearch && (
-              <button
-                type="button"
-                onClick={onOpenResearch}
-                className="px-4 py-2 rounded-xl bg-slate-50 hover:bg-teal-50 border border-slate-200 hover:border-teal-300 text-xs font-bold text-slate-800 hover:text-teal-900 flex items-center space-x-1.5 transition-colors"
-              >
-                <Globe2 className="w-3.5 h-3.5 text-teal-700" />
-                <span>{isTe ? 'డీప్ రీసెర్చ్' : 'Deep Research'}</span>
               </button>
             )}
           </div>
