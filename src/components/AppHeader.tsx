@@ -114,27 +114,25 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const domainShortcuts = TRIAGE_DOMAINS.filter((d) => d.id !== 'out_of_domain_check');
 
   return (
-    <header className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-3 sm:px-4 py-2.5">
-      <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
+    <header className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-2.5 sm:px-4 py-2.5">
+      <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
         {/* Brand */}
-        <div className="flex items-center space-x-2.5 min-w-0">
+        <div className="flex items-center space-x-2 sm:space-x-2.5 min-w-0 overflow-hidden">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-teal-800 to-teal-600 flex items-center justify-center text-white shadow-xs shrink-0">
             <Sparkles className="w-4 h-4 text-teal-200" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center space-x-2">
-              <span className="font-extrabold text-slate-900 tracking-tight text-sm sm:text-lg truncate">
-                Arogya Voice
-              </span>
-              <span className="hidden md:inline-block text-[10px] font-bold text-teal-800 bg-teal-50 border border-teal-200/70 px-2 py-0.5 rounded-xl shrink-0">
-                {isTe ? 'అధికారిక ఆధారాలు' : 'Verified Guidelines'}
-              </span>
-            </div>
+          <div className="flex items-center space-x-2 min-w-0">
+            <span className="font-extrabold text-slate-900 tracking-tight text-sm sm:text-base lg:text-lg whitespace-nowrap truncate">
+              Arogya Voice
+            </span>
+            <span className="hidden 2xl:inline-block text-[10px] font-bold text-teal-800 bg-teal-50 border border-teal-200/70 px-2 py-0.5 rounded-xl whitespace-nowrap shrink-0">
+              {isTe ? 'అధికారిక ఆధారాలు' : 'Verified Guidelines'}
+            </span>
           </div>
         </div>
 
         {/* Header Right: Language, Floating Quick-Triage, Emergency, Reset & Persona */}
-        <div className="flex items-center space-x-1.5 sm:space-x-2.5 shrink-0">
+        <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
           <LanguageSelector
             currentLanguage={language}
             onLanguageChange={onLanguageChange}
@@ -152,7 +150,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   ? 'త్వరిత అత్యవసర మరియు లక్షణాల పరిశీలన'
                   : 'Quick emergency and symptom triage check'
               }
-              className={`inline-flex items-center space-x-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-2xl text-xs font-extrabold transition-all shadow-md hover:-translate-y-0.5 active:translate-y-0 border ${
+              className={`inline-flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-2xl text-xs font-extrabold transition-all shadow-md hover:-translate-y-0.5 active:translate-y-0 border whitespace-nowrap ${
                 activeTab === 'triage' || quickTriageOpen
                   ? 'bg-teal-900 text-white border-teal-700 shadow-teal-950/25 ring-2 ring-teal-500/30'
                   : 'bg-gradient-to-r from-teal-700 to-teal-800 hover:from-teal-800 hover:to-teal-900 text-white border-teal-600/40 shadow-teal-900/20'
@@ -161,14 +159,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               <span className="w-5 h-5 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
                 <Stethoscope className="w-3.5 h-3.5 text-amber-200" />
               </span>
-              <span className="hidden sm:inline">
+              <span className="hidden lg:inline">
                 {isTe ? 'త్వరిత ట్రయాజ్' : 'Quick Triage'}
               </span>
-              <span className="sm:hidden">
+              <span className="lg:hidden">
                 {isTe ? 'ట్రయాజ్' : 'Triage'}
               </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-teal-200 transition-transform ${
+                className={`w-3.5 h-3.5 text-teal-200 transition-transform shrink-0 ${
                   quickTriageOpen ? 'rotate-180' : ''
                 }`}
               />
@@ -397,7 +395,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             type="button"
             onClick={onOpenUrgent}
             title="Immediate emergency helpline dispatch"
-            className="hidden sm:inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold transition-colors shadow-2xs"
+            className="hidden xl:inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold transition-colors shadow-2xs whitespace-nowrap shrink-0"
           >
             <ShieldAlert className="w-3.5 h-3.5 text-red-600 shrink-0" />
             <span>108 / 112</span>
@@ -409,9 +407,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               type="button"
               onClick={onResetDemoData}
               title="Reset all data to clean verified demo baseline"
-              className="hidden lg:inline-flex items-center space-x-1 px-2 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors"
+              className="hidden 2xl:inline-flex items-center space-x-1 px-2 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
             >
-              <RotateCcw className="w-3 h-3 text-slate-500" />
+              <RotateCcw className="w-3 h-3 text-slate-500 shrink-0" />
               <span>Reset Demo</span>
             </button>
           )}
@@ -421,12 +419,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             type="button"
             onClick={onOpenAuth}
             title="Click to switch persona (Auditor / ASHA / Patient / Guest)"
-            className="inline-flex items-center space-x-2 px-2 sm:px-2.5 py-1.5 rounded-xl border border-slate-200 hover:border-teal-300 hover:bg-teal-50/50 bg-white text-xs font-semibold transition-all shadow-2xs group"
+            className="inline-flex items-center space-x-2 px-2 py-1.5 rounded-xl border border-slate-200 hover:border-teal-300 hover:bg-teal-50/50 bg-white text-xs font-semibold transition-all shadow-2xs group shrink-0"
           >
             <div className={`w-5 h-5 rounded-md ${currentUser.avatar_color} text-white flex items-center justify-center text-[10px] font-extrabold shrink-0`}>
               {currentUser.name.charAt(0)}
             </div>
-            <div className="text-left hidden sm:block truncate max-w-[130px]">
+            <div className="text-left hidden xl:block truncate max-w-[120px]">
               <div className="text-[11px] font-bold text-slate-900 group-hover:text-teal-900 truncate leading-tight">
                 {currentUser.name}
               </div>
