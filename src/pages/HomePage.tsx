@@ -125,9 +125,14 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <div className="max-w-md mx-auto rounded-2xl overflow-hidden border border-teal-100/90 shadow-xs bg-slate-50">
           <img
-            src={heroIllustration}
+            src="/images/arogya-voice-hero.jpg"
             alt="Arogya Voice calm medical waveform and heart emblem illustration"
-            referrerPolicy="no-referrer"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (img.dataset.fallbackApplied) return;
+              img.dataset.fallbackApplied = 'true';
+              img.src = heroIllustration;
+            }}
             className="w-full aspect-video object-cover block"
           />
         </div>

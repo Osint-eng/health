@@ -4266,6 +4266,7 @@ function attachLiveTranslateWss(httpServer: ReturnType<typeof app.listen>) {
 
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
+    app.use(express.static(path.join(ROOT_DIR, 'public')));
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -4280,6 +4281,7 @@ async function startServer() {
   } else {
     const distPath = path.resolve(ROOT_DIR, 'dist');
     app.use(express.static(distPath));
+    app.use(express.static(path.join(ROOT_DIR, 'public')));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.resolve(distPath, 'index.html'));
     });
