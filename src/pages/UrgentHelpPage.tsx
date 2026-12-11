@@ -32,16 +32,16 @@ export const UrgentHelpPage: React.FC<UrgentHelpPageProps> = ({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center space-x-1.5 text-xs font-bold text-slate-600 hover:text-slate-900"
+        className="inline-flex items-center space-x-1.5 min-h-[44px] px-2 -ml-2 text-xs sm:text-sm font-bold text-slate-700 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 rounded-lg"
       >
-        <ArrowLeft className="w-4 h-4" />
+        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         <span>{isTe ? 'వెనుకకు' : 'Back to Home'}</span>
       </button>
 
       {/* Main Red Alert Card */}
       <div className="p-6 sm:p-8 bg-gradient-to-r from-red-700 via-rose-700 to-red-800 text-white rounded-3xl shadow-lg border border-red-900/20 space-y-3">
         <div className="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center text-white mb-2">
-          <ShieldAlert className="w-6 h-6 animate-pulse" />
+          <ShieldAlert className="w-6 h-6 motion-reduce:animate-none animate-pulse" aria-hidden="true" />
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
@@ -66,7 +66,7 @@ export const UrgentHelpPage: React.FC<UrgentHelpPageProps> = ({
               <h3 className="font-extrabold text-slate-900 text-sm">
                 {isTe ? 'అత్యవసర వైద్య ఐడి కార్డు (Emergency Medical ID)' : 'Emergency Medical ID Card'}
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-600">
                 {userProfile
                   ? `${userProfile.name} (${userProfile.badge})`
                   : isTe
@@ -80,9 +80,9 @@ export const UrgentHelpPage: React.FC<UrgentHelpPageProps> = ({
             <button
               type="button"
               onClick={onEditMedicalId}
-              className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-bold flex items-center space-x-1 transition-colors"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 text-xs font-bold flex items-center space-x-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
             >
-              <Edit3 className="w-3.5 h-3.5" />
+              <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{medicalId ? (isTe ? 'సవరించండి' : 'Edit ID') : isTe ? 'వివరాలు జోడించండి' : 'Add Medical ID'}</span>
             </button>
           )}
@@ -90,22 +90,22 @@ export const UrgentHelpPage: React.FC<UrgentHelpPageProps> = ({
 
         {medicalId ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
-            <div className="p-3 rounded-2xl bg-rose-50/70 border border-rose-100 flex items-center justify-between">
+            <div className="p-3 rounded-2xl bg-rose-50/70 border border-rose-200/80 flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 block">
+                <span className="text-xs font-bold uppercase tracking-wider text-rose-800 block">
                   {isTe ? 'రక్త గ్రూపు (Blood Group)' : 'Blood Group'}
                 </span>
                 <span className="text-base font-extrabold text-rose-950 flex items-center space-x-1 mt-0.5">
-                  <Droplets className="w-4 h-4 text-rose-600" />
+                  <Droplets className="w-4 h-4 text-rose-700" aria-hidden="true" />
                   <span>{medicalId.blood_group}</span>
                 </span>
               </div>
               {medicalId.abha_id && (
                 <div className="text-right">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
                     ABHA ID
                   </span>
-                  <span className="font-mono font-bold text-slate-800 text-[11px]">
+                  <span className="font-mono font-bold text-slate-900 text-xs">
                     {medicalId.abha_id}
                   </span>
                 </div>
@@ -114,14 +114,14 @@ export const UrgentHelpPage: React.FC<UrgentHelpPageProps> = ({
 
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
                   {isTe ? 'అత్యవసర సంప్రదింపు' : 'Emergency Contact'}
                 </span>
                 <span className="font-bold text-slate-900 block truncate mt-0.5">
                   {medicalId.emergency_contact_name || (isTe ? 'నమోదు కాలేదు' : 'Not specified')}
                 </span>
                 {medicalId.emergency_contact_phone && (
-                  <span className="text-[11px] text-slate-600 font-mono">
+                  <span className="text-xs text-slate-700 font-mono">
                     {medicalId.emergency_contact_phone}
                   </span>
                 )}
@@ -129,16 +129,16 @@ export const UrgentHelpPage: React.FC<UrgentHelpPageProps> = ({
               {medicalId.emergency_contact_phone && (
                 <a
                   href={`tel:${medicalId.emergency_contact_phone.replace(/\s+/g, '')}`}
-                  className="px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[11px] font-bold shrink-0 flex items-center space-x-1"
+                  className="min-h-[44px] px-3.5 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-bold shrink-0 flex items-center space-x-1 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-500/40"
                 >
-                  <PhoneCall className="w-3 h-3" />
+                  <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{isTe ? 'కాల్' : 'Call'}</span>
                 </a>
               )}
             </div>
 
             <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200/80">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-900 block">
                 {isTe ? 'అలెర్జీలు (Allergies)' : 'Known Allergies'}
               </span>
               <span className="font-semibold text-slate-900 block mt-0.5">
@@ -147,7 +147,7 @@ export const UrgentHelpPage: React.FC<UrgentHelpPageProps> = ({
             </div>
 
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
                 {isTe ? 'దీర్ఘకాలిక వ్యాధులు' : 'Chronic Conditions'}
               </span>
               <span className="font-semibold text-slate-900 block mt-0.5">
@@ -228,13 +228,14 @@ export const UrgentHelpPage: React.FC<UrgentHelpPageProps> = ({
             >
               <div className="pr-2">
                 <span className="font-bold text-sm text-slate-900 block">{contact.name}</span>
-                <span className="text-xs text-slate-500 line-clamp-2 mt-0.5">{contact.description}</span>
+                <span className="text-xs text-slate-700 line-clamp-2 mt-0.5">{contact.description}</span>
               </div>
               <a
                 href={contact.action}
-                className="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-extrabold shrink-0 flex items-center space-x-1 shadow-sm transition-transform active:scale-95"
+                aria-label={`${isTe ? 'కాల్ చేయండి' : 'Call'} ${contact.name} (${contact.number})`}
+                className="min-h-[44px] px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-extrabold shrink-0 flex items-center space-x-1.5 shadow-sm transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-500/40"
               >
-                <PhoneCall className="w-3.5 h-3.5 mr-1" />
+                <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{contact.number}</span>
               </a>
             </div>

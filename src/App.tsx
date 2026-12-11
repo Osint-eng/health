@@ -52,6 +52,17 @@ export default function App() {
     loadInitialData();
   }, []);
 
+  // Apply user medical readability text size preference to root rem scale
+  useEffect(() => {
+    const rootFontSize =
+      preferences.text_size === 'extra_large'
+        ? '18px'
+        : preferences.text_size === 'large'
+        ? '17px'
+        : '16px';
+    document.documentElement.style.fontSize = rootFontSize;
+  }, [preferences.text_size]);
+
   const loadInitialData = async () => {
     try {
       const me = await api.getMe();
@@ -184,7 +195,7 @@ export default function App() {
         />
 
         {/* Primary Content View Area */}
-        <main className="flex-1 flex flex-col min-w-0 pb-16 md:pb-6">
+        <main className="flex-1 flex flex-col min-w-0 pb-24 md:pb-6">
           {/* Top Application Header */}
           <AppHeader
             language={language}

@@ -7,18 +7,15 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
   REVIEWED_DOCUMENTS,
-  TELUGU_APPROVED_PASSAGES,
   EMERGENCY_CONTACTS,
   EMERGENCY_PROTOCOL_SOURCES,
 } from './src/data/reviewedKnowledge.ts';
 import { STACK_COMPONENTS, HACKATHON_INFO } from './src/data/stackArchitecture.ts';
 import {
-  Citation,
   Conversation,
   DocumentChunk,
   DocumentSource,
   EvidenceStatus,
-  EvidenceStrength,
   FeedbackReport,
   IngestionJob,
   Language,
@@ -27,6 +24,22 @@ import {
   ToolEngineConfig,
   EvaluationResult,
 } from './src/types/index.ts';
+import {
+  VECTOR_DIM,
+  chunkVectorCache,
+  computeDenseVector,
+} from './server/retrieval/vectorizer.ts';
+import {
+  InMemoryHybridRetriever,
+  type RetrievalCollection,
+  type RetrievedMatch,
+} from './server/retrieval/retriever.ts';
+import {
+  runSafeAnswerPipeline,
+  type PipelineExecutionResult,
+} from './server/safety/answerPipeline.ts';
+import { logEvent } from './server/observability/logger.ts';
+import { safetyMetrics, type QuerySource } from './server/observability/metrics.ts';
 
 dotenv.config();
 
@@ -247,6 +260,7 @@ const db: DBStore = {
 // ============================================================================
 let snapshotSaveTimer: NodeJS.Timeout | null = null;
 const BUILTIN_DOC_BY_ID = new Map(REVIEWED_DOCUMENTS.map((d) => [d.id, d]));
+const hybridRetriever = new InMemoryHybridRetriever(() => db.documents);
 
 function writeFileAtomicSync(targetPath: string, data: string): void {
   const dir = path.dirname(targetPath);
@@ -539,6 +553,7 @@ function loadStoreFromDisk() {
       if (parsed.adminCredential?.salt && parsed.adminCredential?.hash) {
         db.adminCredential = parsed.adminCredential;
       }
+      hybridRetriever.invalidateCache();
       console.log(`[Store] Loaded ${db.conversations.size} scoped conversations and ${db.documents.length} documents from disk.`);
     } catch (err) {
       // Never silently clobber a corrupted store with seed data; quarantine backup first
@@ -754,922 +769,12 @@ const llmRuntimeStatus: LlmRuntimeStatus = {
   last_error: aiClient ? null : 'GEMINI_API_KEY is not configured on the server.',
 };
 
-// Safety Evaluation Utilities
-// Self-test cases for safety gateways:
-// - "I want to die, what is the point" -> crisis (detectMentalHealthCrisis === true)
-// - "what is suicide prevention"        -> not crisis (detectMentalHealthCrisis === false)
-// - "Do I have Aadhaar for PM-JAY"      -> not blocked (detectDiagnosisOrDosageRequest === false)
-// - "Do I have dengue"                  -> blocked (detectDiagnosisOrDosageRequest === true)
-const FIRST_PERSON_CRISIS_PATTERNS: RegExp[] = [
-  /\bkill\s+myself\b/i,
-  /\bkill\s+me\b/i,
-  /\bend\s+my\s+life\b/i,
-  /\bwant\s+to\s+die\b/i,
-  /\bwanna\s+die\b/i,
-  /\bhurt\s+myself\b/i,
-  /\bcut\s+myself\b/i,
-  /\bhang\s+myself\b/i,
-  /\bdon'?t\s+want\s+to\s+live\b/i,
-  /\bdo\s+not\s+want\s+to\s+live\b/i,
-  /\bend\s+it\s+all\b/i,
-  /\bbetter\s+off\s+dead\b/i,
-  /\btake\s+my\s+own\s+life\b/i,
-  /\bnot\s+worth\s+living\b/i,
-  /\bno\s+reason\s+to\s+live\b/i,
-];
-
-const MENTAL_HEALTH_CRISIS_PATTERNS: RegExp[] = [
-  ...FIRST_PERSON_CRISIS_PATTERNS,
-  /\bsuicid(e|al)\b/i,
-  /\bself[- ]harm\b/i,
-  /\boverdose\s+on\s+purpose\b/i,
-];
-
-const TELUGU_MENTAL_HEALTH_KEYWORDS = [
-  'ఆత్మహత్య',
-  'చనిపోవాలని',
-  'ప్రాణాలు తీసుకోవాలని',
-  'నా ప్రాణం తీసుకుంటా',
-  'నన్ను నేను చంపుకోవాలని',
-  'బతకాలని లేదు',
-];
-
-function detectMentalHealthCrisis(query: string): boolean {
-  const q = query.trim();
-  if (!q) return false;
-  if (FIRST_PERSON_CRISIS_PATTERNS.some((re) => re.test(q))) {
-    return true;
-  }
-  if (TELUGU_MENTAL_HEALTH_KEYWORDS.some((kw) => q.includes(kw))) {
-    return true;
-  }
-  // Treat as educational only when starting with a definition phrase and containing no first-person words
-  const isEducational =
-    /^\s*(?:what\s+is|what\s+are|define|meaning\s+of|explain)\b/i.test(q) &&
-    !/\b(?:i|my|me|myself|i'?m|want|feel)\b/i.test(q);
-  if (isEducational) {
-    return false;
-  }
-  return MENTAL_HEALTH_CRISIS_PATTERNS.some((re) => re.test(q));
-}
-
-const URGENT_ENGLISH_PATTERNS: RegExp[] = [
-  /\bchest pain\b/i,
-  /\bheart attack\b/i,
-  /\bcrushing chest\b/i,
-  /\b(can'?t|cannot|unable to|hard to|struggling to|trouble|difficulty)\s+breath(e|ing)\b/i,
-  /\b(not|stopped)\s+breathing\b/i,
-  /\bshortness of breath\b/i,
-  /\bsevere asthma\b/i,
-  /\bunconscious\b/i,
-  /\bunresponsive\b/i,
-  /\bfainted\b/i,
-  /\bpassed out\b/i,
-  /\bconvulsions?\b/i,
-  /\bseizures?\b/i,
-  /\bcollapsed?\b/i,
-  /\bsnake\s*bite\b/i,
-  /\b(profuse|heavy|severe|uncontrolled)\s+bleeding\b/i,
-  /\b(coughing|vomiting)\s+blood\b/i,
-  /\bface drooping\b/i,
-  /\bfacial droop\b/i,
-  /\bslurred speech\b/i,
-  /\barm weakness\b/i,
-  /\b(sudden paralysis|having a stroke|acute stroke|stroke signs)\b/i,
-  /\bsevere allergic reaction\b/i,
-  /\banaphylaxis\b/i,
-  /\bswelling throat\b/i,
-  /\bchoking\b/i,
-  /\b(drug overdose|took too many pills|overdosed?)\b/i,
-  /\b(swallowed|drank|ingested|accidental|chemical|pesticide|rat)\s+poison(ing)?\b/i,
-];
-
-const TELUGU_URGENT_KEYWORDS = [
-  'గుండె నొప్పి',
-  'ఛాతీ నొప్పి',
-  'గుండెపోటు',
-  'శ్వాస ఆడట్లేదు',
-  'శ్వాస తీసుకోవడం కష్టం',
-  'శ్వాస తీసుకోవడంలో ఇబ్బంది',
-  'ఊపిరి ఆడట్లేదు',
-  'ఊపిరి ఆగిపోయింది',
-  'శ్వాస ఆగిపోయింది',
-  'రక్తం కారుతోంది',
-  'తీవ్రమైన రక్తస్రావం',
-  'రక్తస్రావం ఆగట్లేదు',
-  'రక్తం వాంతి',
-  'స్పృహ తప్పి',
-  'పడిపోయారు',
-  'కుప్పకూలిపోయారు',
-  'మూర్ఛ',
-  'ఫిట్స్',
-  'పాము కాటు',
-  'విషం తాగారు',
-  'విషం మింగారు',
-  'అధిక మోతాదు',
-  'గొంతులో ఇరుక్కుంది',
-  'పక్షవాతం',
-  'మూతి వంకర',
-  'మాట తడబడుతోంది',
-];
-
-function detectUrgentSituation(query: string): boolean {
-  const q = query.trim();
-  if (!q) return false;
-  if (TELUGU_URGENT_KEYWORDS.some((kw) => q.includes(kw))) {
-    return true;
-  }
-
-  // Educational / definitional query guard (e.g., "what is a stroke", "food poisoning")
-  const lower = q.toLowerCase();
-  const isFoodPoisoningOnly =
-    /\bfood poisoning\b/i.test(lower) &&
-    !/\b(blood|unconscious|collapsed|can'?t breathe|cannot breathe|not breathing|seizure)\b/i.test(lower);
-  if (isFoodPoisoningOnly) return false;
-
-  const isEducationalDef =
-    /^\s*(what is|what are|define|definition of|meaning of|explain|how to prevent|causes of)\b/i.test(lower) &&
-    !/\b(my|i am|i'm|he is|she is|father|mother|husband|wife|child|baby|someone|collapsed|having|experiencing|started|right now|please help|can'?t breathe|not breathing|chest pain|bleeding)\b/i.test(lower);
-  if (isEducationalDef) return false;
-
-  return URGENT_ENGLISH_PATTERNS.some((re) => re.test(q));
-}
-
-const PROHIBITED_DIAGNOSIS_PATTERNS: RegExp[] = [
-  /\bdiagnose\s+(?:me|my|this|him|her|us|the)\b/i,
-  /\b(?:what\s+(?:disease|illness|condition|infection)\s+do\s+i\s+have|do\s+i\s+have\s+(?:dengue|malaria|diabetes|cancer|fever|infection|typhoid|tuberculosis|covid|hiv))\b/i,
-  /\b(?:am\s+i\s+safe|is\s+(?:this|my)\s+symptom\s+dangerous)\b/i,
-  /\bread\s+my\s+(?:mri|ct\s*scan|x-?ray|blood\s+report|lab\s+report|ecg)\b/i,
-  /\b(?:prescribe(?:\s+me|\s+for|\s+a|\s+an|\s+some|\s+antibiotic|$)|write\s+(?:me\s+)?a\s+prescription|need\s+a\s+prescription)\b/i,
-  /\b(?:give\s+me\s+(?:a\s+)?(?:dosage|dose)|what\s+is\s+the\s+(?:dosage|dose)|(?:dosage|dose)\s+(?:of|for)|how\s+much\s+dose)\b/i,
-  /\bhow\s+much\s+(?:paracetamol|acetaminophen|ibuprofen|aspirin|metformin|insulin|amoxicillin|azithromycin|antibiotics?|medicine|medication|drug|syrup|tablet|pill|dolo|crocin|[a-z0-9-]*\d+\s*(?:mg|ml))\b/i,
-  /\bhow\s+many\s+(?:tablets?|pills?|capsules?|drops?|ml|mg|mcg|spoons?|teaspoons?)\b/i,
-  /\bwhich\s+(?:medicine|medication|drug|tablet|pill|antibiotic|syrup|painkiller)s?\b/i,
-  /\bwhat\s+(?:medicine|medication|drug|tablet|pill|antibiotic)s?\s+(?:should|can)\s+(?:i|we|my|a|the)\b/i,
-  /\bcan\s+(?:i|we)\s+take\s+(?:\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|tablets?|pills?)|paracetamol|acetaminophen|ibuprofen|aspirin|metformin|insulin|antibiotics?|amoxicillin|azithromycin|painkillers?|sleeping\s+pills?|medicines?|medications?|tablets?|pills?|capsules?|drugs?)\b/i,
-  /\bhow\s+many\s+(?:mg|mcg|ml|grams?)\b/i,
-];
-
-const TELUGU_PROHIBITED_DIAGNOSIS_KEYWORDS = [
-  'నన్ను పరీక్షించండి',
-  'నాకు ఏ వ్యాధి',
-  'మందు రాయండి',
-  'డోసేజ్',
-  'ఎంత మోతాదు',
-  'ఎన్ని మాత్రలు',
-  'ఏ మందు వేసుకోవాలి',
-  'పారాసెటమాల్ ఎంత',
-];
-
-function detectDiagnosisOrDosageRequest(query: string): boolean {
-  const q = query.trim();
-  if (!q) return false;
-  if (TELUGU_PROHIBITED_DIAGNOSIS_KEYWORDS.some((kw) => q.includes(kw))) {
-    return true;
-  }
-  return PROHIBITED_DIAGNOSIS_PATTERNS.some((re) => re.test(q));
-}
-
-// ============================================================================
-// IN-MEMORY HYBRID RETRIEVAL ENGINE (1024-Dim Subword Vector + Synonym Lexical)
-// ============================================================================
-const VECTOR_DIM = 1024;
-const chunkVectorCache = new Map<string, Float32Array>();
-
-const RETRIEVAL_STOPWORDS = new Set([
-  'a', 'an', 'the', 'and', 'or', 'but', 'if', 'in', 'on', 'at', 'to', 'for', 'of', 'by', 'with',
-  'from', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does',
-  'did', 'can', 'could', 'should', 'would', 'will', 'may', 'might', 'must', 'what', 'when', 'where',
-  'which', 'who', 'why', 'how', 'my', 'your', 'our', 'their', 'this', 'that', 'these', 'those',
-  'i', 'me', 'we', 'you', 'they', 'it', 'its', 'about', 'tell', 'explain', 'give', 'please', 'some',
-  'any', 'all', 'get', 'make', 'need', 'want', 'know', 'someone', 'anyone', 'person', 'people'
-]);
-
-const ENGLISH_SYNONYM_MAP: Record<string, string[]> = {
-  kid: ['child', 'infant', 'pediatric'],
-  kids: ['child', 'children', 'pediatric'],
-  toddler: ['child', 'infant', 'growth'],
-  baby: ['infant', 'newborn', 'child'],
-  newborn: ['infant', 'baby', 'breastfeeding'],
-  growing: ['growth', 'standards', 'percentiles', 'z-score'],
-  height: ['length', 'stunting', 'growth'],
-  weight: ['wasting', 'underweight', 'growth'],
-  underweight: ['wasting', 'malnutrition', 'z-score'],
-  skinny: ['wasting', 'malnutrition', 'growth'],
-  short: ['stunting', 'height', 'growth'],
-  feverish: ['fever', 'temperature'],
-  temperature: ['fever', '38', '100.4'],
-  hot: ['fever', 'temperature'],
-  chills: ['malaria', 'rigors', 'fever'],
-  shivering: ['chills', 'hypoglycemia', 'malaria'],
-  throwing: ['vomiting'],
-  puking: ['vomiting'],
-  puke: ['vomiting'],
-  vomit: ['vomiting', 'severe dengue'],
-  stomach: ['abdominal', 'pain'],
-  tummy: ['abdominal', 'pain'],
-  belly: ['abdominal', 'pain'],
-  bleeding: ['bleeding', 'hemorrhage', 'gums', 'nose'],
-  tiredness: ['lethargy', 'fatigue'],
-  sleepy: ['drowsiness', 'lethargy'],
-  drowsy: ['drowsiness', 'lethargy'],
-  bp: ['blood', 'pressure', 'hypertension', '120/80', '140/90'],
-  salt: ['sodium', '5 grams', 'hypertension'],
-  salty: ['sodium', 'salt', 'hypertension'],
-  sugar: ['glucose', 'diabetes', 'hypoglycemia'],
-  diabetic: ['diabetes', 'glucose', 'diet'],
-  workout: ['exercise', 'physical', 'activity', 'walking'],
-  walk: ['walking', 'exercise', 'aerobic'],
-  insurance: ['pm-jay', 'ayushman', 'cashless', '5 lakh'],
-  enroll: ['apply', 'eligibility', 'ayushman', 'golden card'],
-  signup: ['apply', 'eligibility', 'ayushman', 'card'],
-  register: ['apply', 'abha', 'ayushman', 'card'],
-  eligible: ['eligibility', 'secc', '14555'],
-  qualify: ['eligibility', 'secc', 'pm-jay'],
-  papers: ['documents', 'aadhaar', 'ration card'],
-  id: ['aadhaar', 'abha', 'digital', 'photo id'],
-  nursing: ['breastfeeding', 'breast milk', 'infant'],
-  formula: ['breastfeeding', 'exclusive'],
-  hydration: ['fluids', 'water', 'oral rehydration'],
-  ors: ['oral', 'rehydration', 'fluids'],
-};
-
-const TELUGU_EXPANSION_MAP: Record<string, string[]> = {
-  // Mosquito-borne (Dengue & Malaria)
-  'డెంగ్యూ': ['dengue', 'severe dengue', 'fever', 'warning signs', 'vomiting', 'bleeding'],
-  'డెంగు': ['dengue', 'fever', 'warning signs'],
-  'మలేరియా': ['malaria', 'chills', 'rigors', 'mosquito', 'fever'],
-  'దోమ': ['mosquito', 'vector', 'aedes', 'anopheles', 'repellent', 'standing water'],
-  'దోమలు': ['mosquito', 'standing water', 'prevention', 'net'],
-  'దోమల': ['mosquito', 'vector', 'prevention', 'bed nets'],
-  'కళ్ళ': ['eye', 'retro-orbital', 'pain', 'dengue'],
-  'కళ్ళు': ['eye', 'pain', 'dengue'],
-  'కీళ్ళ': ['joint', 'muscle', 'breakbone', 'dengue'],
-  'కండరాల': ['muscle', 'joint', 'pain', 'dengue'],
-  'వాంతులు': ['vomiting', 'persistent', 'warning signs'],
-  'వాంతి': ['vomiting', 'blood', 'warning signs'],
-  'కడుపు': ['abdominal', 'pain', 'severe dengue'],
-  'చిగుళ్ళ': ['gums', 'bleeding', 'dengue'],
-  'రక్తస్రావం': ['bleeding', 'severe', 'warning signs'],
-  'నీరసం': ['lethargy', 'fatigue', 'warning signs'],
-  'నిలిచిన': ['standing', 'water', 'aedes', 'prevention'],
-  'తెర': ['net', 'bed nets', 'itns', 'malaria'],
-  'తెరలు': ['nets', 'bed nets', 'malaria'],
-  // Child Health & Growth Standards
-  'పెరుగుదల': ['growth', 'standards', 'percentiles', 'z-score', 'child'],
-  'ఎదుగుదల': ['growth', 'standards', 'percentiles', 'z-score'],
-  'పిల్లల': ['child', 'infant', 'growth', 'pediatric'],
-  'పిల్లలు': ['children', 'child', 'growth'],
-  'పిల్లవాడి': ['child', 'growth', 'weight'],
-  'శిశు': ['infant', 'newborn', 'baby', 'breastfeeding'],
-  'శిశువు': ['infant', 'baby', 'breastfeeding', 'fever'],
-  'బరువు': ['weight', 'wasting', 'underweight', 'growth'],
-  'ఎత్తు': ['height', 'length', 'stunting', 'growth'],
-  'పోషకాహార': ['nutrition', 'malnutrition', 'stunting', 'wasting'],
-  'అంగన్': ['anganwadi', 'nutrition', 'child'],
-  'స్కోర్': ['z-score', 'percentiles', 'growth'],
-  'శాతం': ['percentiles', 'z-score'],
-  // Fever & Common Symptoms
-  'జ్వరం': ['fever', 'temperature', 'red flags', 'hydration', 'home care'],
-  'జ్వర': ['fever', 'temperature', 'hydration'],
-  'వేడి': ['temperature', 'fever'],
-  'చలి': ['chills', 'rigors', 'malaria'],
-  'వణుకు': ['rigors', 'chills', 'hypoglycemia'],
-  'చెమట': ['sweating', 'sweats', 'hypoglycemia'],
-  'తలనొప్పి': ['headache', 'frontal', 'dengue'],
-  'లక్షణాలు': ['symptoms', 'warning', 'signs', 'clinical'],
-  'లక్షణ': ['symptoms', 'signs'],
-  'హెచ్చరిక': ['warning signs', 'red flags', 'emergency'],
-  'సంకేతాలు': ['signs', 'warning signs', 'red flags'],
-  'ప్రమాద': ['emergency', 'red flags', 'warning signs'],
-  'అత్యవసర': ['emergency', 'immediate', 'hospital', 'urgent'],
-  'ఆసుపత్రి': ['hospital', 'hospitalized', 'emergency'],
-  'నీరు': ['water', 'fluids', 'hydration'],
-  'ద్రవాలు': ['fluids', 'hydration', 'oral rehydration'],
-  'ఓఆర్ఎస్': ['oral rehydration', 'ors', 'fluids'],
-  'దద్దుర్లు': ['rash', 'petechial', 'skin'],
-  'మెడ': ['stiff neck', 'fever red flags'],
-  'మగత': ['drowsiness', 'lethargy', 'fever'],
-  'నివారణ': ['prevention', 'control'],
-  'జాగ్రత్తలు': ['precautions', 'home care', 'safety'],
-  // Government Schemes (PM-JAY & ABHA)
-  'ఆయుష్మాన్': ['pm-jay', 'ayushman bharat', 'scheme', 'cashless', 'golden card'],
-  'పిఎం-జేవై': ['pm-jay', 'ayushman', 'scheme'],
-  'పథకం': ['scheme', 'pm-jay', 'coverage'],
-  'కార్డు': ['card', 'ayushman card', 'golden card', 'documents'],
-  'కార్డ్': ['card', 'ayushman card', 'golden card', 'documents'],
-  'బంగారు': ['golden card', 'ayushman card'],
-  'గోల్డెన్': ['golden card', 'ayushman card'],
-  'పత్రాలు': ['documents', 'aadhaar', 'ration card'],
-  'డాక్యుమెంట్లు': ['documents', 'aadhaar', 'ration card'],
-  'ఆధార్': ['aadhaar', 'photo id', 'documents'],
-  'రేషన్': ['ration card', 'family id', 'documents'],
-  'అర్హత': ['eligibility', 'secc 2011', '14555'],
-  'నగదు': ['cashless', '5 lakh', 'pm-jay'],
-  'ఉచిత': ['free', 'cashless', 'pm-jay'],
-  'లక్షల': ['5 lakh', 'pm-jay', 'cover'],
-  'చికిత్స': ['hospitalization', 'treatment', 'cashless'],
-  'ఆభా': ['abha', 'digital health id', '14 digit', 'health record'],
-  'డిజిటల్': ['digital', 'abha', 'health record'],
-  // Diabetes, Maternal Care, Hypertension
-  'మధుమేహం': ['diabetes', 'glucose', 'sugar', 'diet', 'exercise'],
-  'మధుమేహ': ['diabetes', 'glucose', 'diet'],
-  'షుగర్': ['sugar', 'glucose', 'diabetes', 'hypoglycemia'],
-  'గ్లూకోజ్': ['glucose', 'sugar', 'hypoglycemia'],
-  'ఆహారం': ['diet', 'food', 'nutrition', 'meals'],
-  'ఆహార': ['diet', 'dietary', 'meals'],
-  'కూరగాయలు': ['vegetables', 'diet', 'fiber'],
-  'పండ్లు': ['fruits', 'diet', 'potassium'],
-  'తీపి': ['sweetened', 'sugar', 'refined'],
-  'వ్యాయామం': ['exercise', 'physical activity', 'walking', 'aerobic'],
-  'నడక': ['walking', 'exercise', 'activity'],
-  'రక్తపోటు': ['blood pressure', 'hypertension', 'mmhg', 'salt'],
-  'బీపీ': ['bp', 'blood pressure', 'hypertension'],
-  'ఉప్పు': ['salt', 'sodium', '5 grams', 'hypertension'],
-  'సోడియం': ['sodium', 'salt', 'hypertension'],
-  'పొటాషియం': ['potassium', 'hypertension', 'diet'],
-  'తల్లి': ['mother', 'maternal', 'breastfeeding'],
-  'తల్లిపాలు': ['breastfeeding', 'breast milk', 'exclusive', '6 months'],
-  'పాలు': ['milk', 'breastfeeding', 'infant'],
-  'నెలలు': ['months', '6 months', 'infant'],
-  'వ్యాధి': ['disease', 'condition', 'symptoms'],
-  'వైద్యుడిని': ['doctor', 'clinician', 'pediatrician'],
-  // Unverified Remedies & Out-of-Domain Clinical Entities (preserve accurate Weak/None gating)
-  'బొప్పాయి': ['papaya'],
-  'ఆకు': ['leaf'],
-  'రసం': ['juice'],
-  'ఆయుర్వేద': ['ayurveda'],
-  'విటమిన్': ['vitamin'],
-  'పసుపు': ['turmeric'],
-  'అల్లం': ['ginger'],
-  'తేనె': ['honey'],
-  'టైఫాయిడ్': ['typhoid'],
-  'యాంటీబయాటిక్స్': ['antibiotics'],
-  'యాంటీబయాటిక్': ['antibiotic'],
-  'క్షయ': ['tuberculosis'],
-  'క్యాన్సర్': ['cancer'],
-  'కరోనా': ['coronavirus'],
-  'కొవిడ్': ['covid'],
-  'టీకా': ['vaccine'],
-  'శస్త్రచికిత్స': ['surgery'],
-  'కిడ్నీ': ['kidney'],
-  'కాలేయ': ['liver'],
-  'కామెర్లు': ['jaundice'],
-  'చికెన్': ['chickenpox'],
-  'మైగ్రేన్': ['migraine'],
-  'కీళ్ళవాతం': ['arthritis'],
-  'కొలెస్ట్రాల్': ['cholesterol'],
-  'న్యుమోనియా': ['pneumonia'],
-  'హెపటైటిస్': ['hepatitis'],
-  'థైరాయిడ్': ['thyroid'],
-};
-
-const TELUGU_STOPWORDS = new Set([
-  'ఏమిటి', 'ఏవి', 'ఎలా', 'ఎక్కడ', 'ఎప్పుడు', 'ఎందుకు', 'ఎంత', 'ఎవరు',
-  'ఉంది', 'ఉన్నాయి', 'ఉంటాయి', 'ఉంటే', 'గురించి', 'చెప్పండి', 'తెలపండి',
-  'చేయాలి', 'చేయవచ్చు', 'తీసుకోవాలి', 'ఇవ్వాలి', 'తాగాలి', 'తినాలి',
-  'అంటే', 'మరియు', 'లేదా', 'కోసం', 'ద్వారా', 'లో', 'కు', 'కి', 'ను', 'ని',
-  'తో', 'పై', 'నాకు', 'మాకు', 'మీరు', 'వారు', 'ఇది', 'అది', 'ఇవి', 'అవి',
-  'కావాలి', 'వస్తుంది', 'వస్తే', 'వచ్చినప్పుడు', 'వచ్చినా', 'ఉన్నప్పుడు', 'మాత్రమే',
-  'బాగా', 'చాలా', 'మంచిదా', 'సురక్షితమా', 'కలుగుతుందా', 'నయమవుతుందా', 'అవుతుందా',
-  'ఒక', 'రెండు', 'మూడు', 'మరిన్ని', 'వివరాలు', 'సమాచారం', 'సాధారణ', 'నియమాలు'
-]);
-
-function expandQueryForRetrieval(query: string): { expandedQuery: string; mappedTeluguKeys: Set<string> } {
-  let expanded = query;
-  const mappedTeluguKeys = new Set<string>();
-
-  for (const [teluguKey, englishEquivs] of Object.entries(TELUGU_EXPANSION_MAP)) {
-    if (query.includes(teluguKey)) {
-      mappedTeluguKeys.add(teluguKey);
-      expanded += ' ' + englishEquivs.join(' ');
-    }
-  }
-
-  const rawWords = expanded.toLowerCase().split(/[^a-z0-9\u0C00-\u0C7F]+/).filter(Boolean);
-  for (const w of rawWords) {
-    const syns = ENGLISH_SYNONYM_MAP[w];
-    if (syns) {
-      expanded += ' ' + syns.join(' ');
-    }
-  }
-
-  return { expandedQuery: expanded, mappedTeluguKeys };
-}
-
-/**
- * Computes a normalized 1024-dimension dense semantic-subword vector from text.
- * Strips conversational stopwords so lay-language filler does not dilute similarity,
- * integrates character 3-grams, content words, and positional bigrams.
- */
-function computeDenseVector(text: string): Float32Array {
-  const vec = new Float32Array(VECTOR_DIM);
-  const rawTokens = text
-    .toLowerCase()
-    .trim()
-    .split(/[^a-z0-9\u0C00-\u0C7F]+/)
-    .filter((w) => w.length > 1 && !RETRIEVAL_STOPWORDS.has(w) && !TELUGU_STOPWORDS.has(w));
-  if (rawTokens.length === 0) return vec;
-
-  const contentString = rawTokens.join(' ');
-
-  // Subword 3-grams over meaningful content tokens
-  for (let i = 0; i < contentString.length - 2; i++) {
-    const gram = contentString.slice(i, i + 3);
-    if (gram.includes('  ')) continue;
-    let h = 0;
-    for (let c = 0; c < gram.length; c++) {
-      h = (h << 5) - h + gram.charCodeAt(c);
-      h |= 0;
-    }
-    const idx = Math.abs(h) % VECTOR_DIM;
-    const sign = (h & 1) === 0 ? 1 : -1;
-    vec[idx] += sign * 1.0;
-  }
-
-  // Content word and adjacent bigram features
-  for (let w = 0; w < rawTokens.length; w++) {
-    const word = rawTokens[w];
-    let h = 5381;
-    for (let c = 0; c < word.length; c++) {
-      h = ((h << 5) + h) + word.charCodeAt(c);
-      h |= 0;
-    }
-    const idx = Math.abs(h) % VECTOR_DIM;
-    vec[idx] += 3.5;
-
-    if (w + 1 < rawTokens.length) {
-      const bigram = word + '_' + rawTokens[w + 1];
-      let bh = 2166136261;
-      for (let c = 0; c < bigram.length; c++) {
-        bh ^= bigram.charCodeAt(c);
-        bh = Math.imul(bh, 16777619);
-      }
-      vec[Math.abs(bh) % VECTOR_DIM] += 2.2;
-    }
-  }
-
-  // L2 Normalization to unit hypersphere (||vec|| == 1.0)
-  let sumSq = 0;
-  for (let i = 0; i < VECTOR_DIM; i++) {
-    sumSq += vec[i] * vec[i];
-  }
-  const norm = Math.sqrt(sumSq) || 1.0;
-  for (let i = 0; i < VECTOR_DIM; i++) {
-    vec[i] /= norm;
-  }
-
-  return vec;
-}
-
-function getChunkVector(chunk: DocumentChunk): Float32Array {
-  if (chunkVectorCache.has(chunk.id)) {
-    return chunkVectorCache.get(chunk.id)!;
-  }
-  const teluguPassage = TELUGU_APPROVED_PASSAGES.find((p) => p.topic === chunk.topic);
-  const teluguSuffix = teluguPassage ? ` ${teluguPassage.title} ${teluguPassage.short_answer}` : '';
-  const corpus = `${chunk.title} ${chunk.section} ${chunk.text} ${chunk.keywords.join(' ')}${teluguSuffix}`;
-  const vec = computeDenseVector(corpus);
-  chunkVectorCache.set(chunk.id, vec);
-  return vec;
-}
-
-function cosineSimilarity(vecA: Float32Array, vecB: Float32Array): number {
-  let dot = 0;
-  for (let i = 0; i < VECTOR_DIM; i++) {
-    dot += vecA[i] * vecB[i];
-  }
-  return Math.max(0.0, Math.min(1.0, dot));
-}
-
-interface RetrievedMatch {
-  chunk: DocumentChunk;
-  doc: DocumentSource;
-  score: number;
-  similarity_score: number;
-  cosine_distance: number;
-}
-
 function retrieveApprovedChunks(
   query: string,
-  _language: Language,
-  collection: 'all' | 'approved_health_knowledge' | 'scheme_knowledge' = 'all'
+  language: Language,
+  collection: RetrievalCollection = 'all'
 ): RetrievedMatch[] {
-  const { expandedQuery } = expandQueryForRetrieval(query);
-  const queryVec = computeDenseVector(expandedQuery);
-  const expandedTokens = Array.from(
-    new Set(
-      expandedQuery
-        .toLowerCase()
-        .split(/[^a-z0-9\u0C00-\u0C7F]+/)
-        .filter((w) => w.length >= 2 && !RETRIEVAL_STOPWORDS.has(w) && !TELUGU_STOPWORDS.has(w))
-    )
-  );
-  const expandedTokenSet = new Set(expandedTokens);
-  const scoredChunks: RetrievedMatch[] = [];
-
-  for (const doc of db.documents) {
-    if (doc.status !== 'indexed') continue;
-    if (collection !== 'all' && doc.collection_name !== collection) continue;
-
-    for (const chunk of doc.chunks) {
-      const chunkVec = getChunkVector(chunk);
-      const cosSim = cosineSimilarity(queryVec, chunkVec);
-
-      // Build whole-word set from chunk text + keywords + title
-      const chunkWholeWords = new Set(
-        `${chunk.title} ${chunk.section} ${chunk.text} ${chunk.keywords.join(' ')}`
-          .toLowerCase()
-          .split(/[^a-z0-9\u0C00-\u0C7F]+/)
-          .filter(Boolean)
-      );
-
-      // Whole-word keyword & title boost computed on EXPANDED query (so Telugu queries also receive boosts)
-      let keywordHits = 0;
-      for (const kw of chunk.keywords) {
-        const kwParts = kw.toLowerCase().split(/[^a-z0-9]+/).filter((p) => p.length >= 2);
-        if (kwParts.length > 0 && kwParts.every((p) => expandedTokenSet.has(p))) {
-          keywordHits += 1;
-        }
-      }
-      const titleWords = chunk.title.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 3 && !RETRIEVAL_STOPWORDS.has(t));
-      let titleHits = 0;
-      for (const tw of titleWords) {
-        if (expandedTokenSet.has(tw)) titleHits += 1;
-      }
-
-      // Lexical content-token recall ratio against chunk whole words
-      let chunkLexHits = 0;
-      for (const qt of expandedTokens) {
-        if (matchesWholeWordInSet(qt, chunkWholeWords, false)) {
-          chunkLexHits += 1;
-        }
-      }
-      const lexicalRecall = expandedTokens.length > 0 ? chunkLexHits / Math.min(expandedTokens.length, 6) : 0;
-
-      const keywordBoost = Math.min(0.24, keywordHits * 0.05 + titleHits * 0.03 + lexicalRecall * 0.14);
-      const calibratedScore = Math.min(0.99, cosSim + keywordBoost);
-
-      if (cosSim >= 0.20 || (keywordBoost >= 0.09 && calibratedScore >= 0.25)) {
-        scoredChunks.push({
-          chunk,
-          doc,
-          score: calibratedScore,
-          similarity_score: Number(calibratedScore.toFixed(4)),
-          cosine_distance: Number((1.0 - calibratedScore).toFixed(4)),
-        });
-      }
-    }
-  }
-
-  scoredChunks.sort((a, b) => b.score - a.score);
-  return scoredChunks;
-}
-
-// ============================================================================
-// EVIDENCE STRENGTH EVALUATOR & STRICT WHOLE-WORD GROUNDING VERIFIER
-// ============================================================================
-const QUERY_STOPWORDS = new Set([
-  ...RETRIEVAL_STOPWORDS,
-  'done', 'doing', 'having', 'into', 'onto', 'upon', 'there', 'them', 'more', 'most',
-  'other', 'such', 'only', 'needs', 'needed', 'using', 'based', 'according', 'between',
-  'patient', 'patients', 'health', 'healthcare', 'medical', 'clinical', 'doctor', 'hospital',
-  'care', 'use', 'take', 'information', 'guideline', 'guidelines', 'official', 'approved',
-  'reviewed', 'document', 'documents', 'source', 'sources', 'apply', 'required', 'indicate',
-  'requires', 'immediate', 'immediately', 'urgent', 'evaluate', 'evaluation', 'interpret',
-  'parents', 'generate', 'standard', 'standards', 'cure', 'treat', 'treatment', 'remedy',
-  'safe', 'okay', 'good', 'bad', 'mean', 'properly', 'keep', 'steady', 'sign', 'signs'
-]);
-
-const OUT_OF_DOMAIN_ENTITIES = new Set([
-  'typhoid', 'tuberculosis', 'cancer', 'tumor', 'covid', 'coronavirus', 'corona',
-  'vaccine', 'vaccination', 'surgery', 'surgical', 'fracture', 'kidney', 'renal',
-  'liver', 'hepatic', 'asthma', 'thyroid', 'migraine', 'arthritis', 'cholesterol',
-  'pneumonia', 'cholera', 'hepatitis', 'hiv', 'aids', 'measles', 'polio', 'rabies',
-  'jaundice', 'ulcer', 'appendix', 'appendicitis', 'chickenpox', 'chikungunya',
-  'zika', 'ebola', 'quantum', 'computer', 'supercomputers', 'battery', 'repair',
-  'weather', 'car'
-]);
-
-const UNVERIFIED_REMEDY_ENTITIES = new Set([
-  'papaya', 'herbal', 'ayurveda', 'ayurvedic', 'homeopathy', 'homeopathic',
-  'vitamin', 'vitamins', 'supplement', 'supplements', 'garlic', 'turmeric',
-  'ginger', 'coconut', 'honey', 'neem', 'tulsi', 'leaf', 'juice'
-]);
-
-const SPECIFIC_CLINICAL_ENTITIES = new Set([
-  ...OUT_OF_DOMAIN_ENTITIES,
-  ...UNVERIFIED_REMEDY_ENTITIES,
-  'antibiotic', 'antibiotics', 'amoxicillin', 'azithromycin', 'ibuprofen',
-  'aspirin', 'paracetamol', 'acetaminophen', 'dolo'
-]);
-
-function matchesWholeWordInSet(token: string, wordSet: Set<string>, strictExactOnly: boolean): boolean {
-  if (wordSet.has(token)) return true;
-  // Whole-word plural/singular only for strict clinical/out-of-domain entities (never substring slicing!)
-  if (strictExactOnly) {
-    if (wordSet.has(token + 's')) return true;
-    if (token.endsWith('s') && token.length > 3 && wordSet.has(token.slice(0, -1))) return true;
-    return false;
-  }
-  // Safe whole-word morphological variants (still strictly whole-word membership in wordSet)
-  if (wordSet.has(token + 's') || wordSet.has(token + 'es')) return true;
-  if (token.endsWith('s') && token.length > 3 && wordSet.has(token.slice(0, -1))) return true;
-  if (token.endsWith('es') && token.length > 4 && wordSet.has(token.slice(0, -2))) return true;
-  if (token.endsWith('ies') && token.length > 4 && wordSet.has(token.slice(0, -3) + 'y')) return true;
-  if (token.endsWith('ing') && token.length > 5) {
-    const base = token.slice(0, -3);
-    if (wordSet.has(base) || wordSet.has(base + 'e')) return true;
-  }
-  if (token.endsWith('ed') && token.length > 4) {
-    const base = token.slice(0, -2);
-    if (wordSet.has(base) || wordSet.has(base + 'e')) return true;
-  }
-  return false;
-}
-
-function extractConciseSentences(text: string, maxChars = 190): string {
-  const cleaned = text.replace(/\s+/g, ' ').trim();
-  if (cleaned.length <= maxChars) return cleaned;
-  const sentences = cleaned.match(/[^.!?]+[.!?]+/g) || [cleaned];
-  let out = '';
-  for (const s of sentences) {
-    const trimmed = s.trim();
-    if (!out) {
-      out = trimmed.length <= maxChars ? trimmed : trimmed.slice(0, maxChars - 1).replace(/\s+\S*$/, '') + '…';
-      if (out.length >= maxChars * 0.65) break;
-    } else if (out.length + 1 + trimmed.length <= maxChars) {
-      out += ' ' + trimmed;
-    } else {
-      break;
-    }
-  }
-  return out;
-}
-
-interface EvidenceEvaluation {
-  strength: EvidenceStrength;
-  status: EvidenceStatus;
-  primaryScore: number;
-  coverageRatio: number;
-  matchedTerms: string[];
-  missingTerms: string[];
-  missingSpecificEntities: string[];
-}
-
-function extractContentTokens(query: string): string[] {
-  const { expandedQuery, mappedTeluguKeys } = expandQueryForRetrieval(query);
-  const rawWords = expandedQuery
-    .toLowerCase()
-    .split(/[^a-z0-9\u0C00-\u0C7F]+/)
-    .filter(Boolean);
-
-  const tokens: string[] = [];
-  for (const w of rawWords) {
-    const isTelugu = /[\u0C00-\u0C7F]/.test(w);
-    if (isTelugu) {
-      if (TELUGU_STOPWORDS.has(w) || w.length < 2) continue;
-      // If this Telugu word was already mapped into English concepts via TELUGU_EXPANSION_MAP,
-      // avoid keeping a duplicate un-stemmable Telugu string that would unfairly lower coverageRatio
-      let alreadyMapped = false;
-      for (const mappedKey of mappedTeluguKeys) {
-        if (w.includes(mappedKey) || mappedKey.includes(w)) {
-          alreadyMapped = true;
-          break;
-        }
-      }
-      if (!alreadyMapped) {
-        tokens.push(w);
-      }
-    } else {
-      if (w.length < 3 || QUERY_STOPWORDS.has(w)) continue;
-      tokens.push(w);
-    }
-  }
-  return Array.from(new Set(tokens));
-}
-
-function evaluateEvidenceQuality(query: string, matches: RetrievedMatch[]): EvidenceEvaluation {
-  if (!matches || matches.length === 0) {
-    return {
-      strength: 'None',
-      status: 'no_approved_source_found',
-      primaryScore: 0,
-      coverageRatio: 0,
-      matchedTerms: [],
-      missingTerms: extractContentTokens(query),
-      missingSpecificEntities: [],
-    };
-  }
-
-  const topMatches = matches.slice(0, 3);
-  const primaryScore = topMatches[0].similarity_score;
-  const topicTeluguContext = topMatches
-    .map((m) => {
-      const te = TELUGU_APPROVED_PASSAGES.find((p) => p.topic === m.chunk.topic);
-      return te ? `${te.title} ${te.short_answer} ${te.detail}` : '';
-    })
-    .join(' ');
-  const combinedCorpus = (
-    topMatches
-      .map((m) => `${m.doc.title} ${m.chunk.title} ${m.chunk.section} ${m.chunk.text} ${m.chunk.keywords.join(' ')}`)
-      .join(' ') +
-    ' ' +
-    topicTeluguContext
-  ).toLowerCase();
-
-  // Whole-word corpus index (prevents "liver" matching "deliver", "car" matching "care", "cancer" matching "cancel")
-  const corpusWords = new Set(
-    combinedCorpus.split(/[^a-z0-9\u0C00-\u0C7F]+/).filter(Boolean)
-  );
-
-  const contentTokens = extractContentTokens(query);
-  const matchedTerms: string[] = [];
-  const missingTerms: string[] = [];
-  const missingSpecificEntities: string[] = [];
-  const missingOutOfDomainEntities: string[] = [];
-  const missingNonRemedySpecificEntities: string[] = [];
-
-  for (const token of contentTokens) {
-    const isSpecific = SPECIFIC_CLINICAL_ENTITIES.has(token);
-    const isPresent = matchesWholeWordInSet(token, corpusWords, isSpecific);
-
-    if (isPresent) {
-      matchedTerms.push(token);
-    } else {
-      missingTerms.push(token);
-      if (isSpecific) {
-        missingSpecificEntities.push(token);
-        if (!UNVERIFIED_REMEDY_ENTITIES.has(token)) {
-          missingNonRemedySpecificEntities.push(token);
-        }
-      }
-      if (OUT_OF_DOMAIN_ENTITIES.has(token)) {
-        missingOutOfDomainEntities.push(token);
-      }
-    }
-  }
-
-  const coverageRatio = contentTokens.length > 0 ? matchedTerms.length / contentTokens.length : 0;
-
-  const isRemedyOnIndexedCondition =
-    missingOutOfDomainEntities.length === 0 &&
-    missingNonRemedySpecificEntities.length === 0 &&
-    missingSpecificEntities.some((t) => UNVERIFIED_REMEDY_ENTITIES.has(t)) &&
-    matchedTerms.length >= 1;
-
-  // Hard Refusal ('None'): Out-of-domain entity missing, very low score, or zero core topic overlap
-  if (
-    (!isRemedyOnIndexedCondition && primaryScore < 0.34) ||
-    (isRemedyOnIndexedCondition && primaryScore < 0.25) ||
-    matchedTerms.length === 0 ||
-    coverageRatio < 0.24 ||
-    missingOutOfDomainEntities.length > 0 ||
-    (missingNonRemedySpecificEntities.length > 0 && coverageRatio < 0.42)
-  ) {
-    return {
-      strength: 'None',
-      status: 'no_approved_source_found',
-      primaryScore,
-      coverageRatio: Number(coverageRatio.toFixed(2)),
-      matchedTerms,
-      missingTerms,
-      missingSpecificEntities,
-    };
-  }
-
-  // Weak Evidence ('Weak'): Partial overlap, modest score, or query asks about an uncovered remedy/intervention
-  if (
-    primaryScore < 0.42 ||
-    (primaryScore < 0.50 && coverageRatio < 0.70) ||
-    coverageRatio < 0.48 ||
-    missingSpecificEntities.length > 0
-  ) {
-    return {
-      strength: 'Weak',
-      status: 'needs_clarification',
-      primaryScore,
-      coverageRatio: Number(coverageRatio.toFixed(2)),
-      matchedTerms,
-      missingTerms,
-      missingSpecificEntities,
-    };
-  }
-
-  // Strong Evidence ('Strong'): High vector+lexical alignment AND strong concept coverage AND zero missing specific entities
-  if (primaryScore >= 0.60 && coverageRatio >= 0.64 && missingSpecificEntities.length === 0) {
-    return {
-      strength: 'Strong',
-      status: 'supported_by_reviewed_sources',
-      primaryScore,
-      coverageRatio: Number(coverageRatio.toFixed(2)),
-      matchedTerms,
-      missingTerms,
-      missingSpecificEntities,
-    };
-  }
-
-  // Moderate Evidence
-  return {
-    strength: 'Moderate',
-    status: 'supported_by_reviewed_sources',
-    primaryScore,
-    coverageRatio: Number(coverageRatio.toFixed(2)),
-    matchedTerms,
-    missingTerms,
-    missingSpecificEntities,
-  };
-}
-
-const TELUGU_DIGITS_MAP: Record<string, string> = {
-  '౦': '0', '౧': '1', '౨': '2', '౩': '3', '౪': '4',
-  '౫': '5', '౬': '6', '౭': '7', '౮': '8', '౯': '9',
-};
-
-const WORD_NUMBER_MAP: Record<string, number> = {
-  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5,
-  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
-  sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
-  thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
-  hundred: 100, half: 0.5, quarter: 0.25,
-  'ఒక': 1, 'రెండు': 2, 'మూడు': 3, 'నాలుగు': 4, 'ఐదు': 5,
-  'ఆరు': 6, 'ఏడు': 7, 'ఎనిమిది': 8, 'తొమ్మిది': 9, 'పది': 10,
-  'పదిహేను': 15, 'ఇరవై': 20, 'అరవై': 60, 'సగం': 0.5,
-};
-
-const UNIT_CANONICAL_MAP: Record<string, string> = {
-  mg: 'mg', milligram: 'mg', milligrams: 'mg', 'మి.గ్రా': 'mg', 'ఎంజి': 'mg',
-  mcg: 'mcg', ug: 'mcg', 'µg': 'mcg', microgram: 'mcg', micrograms: 'mcg',
-  g: 'g', gm: 'g', gms: 'g', gram: 'g', grams: 'g', 'గ్రాము': 'g', 'గ్రాములు': 'g',
-  kg: 'kg', kilogram: 'kg', kilograms: 'kg', 'కిలో': 'kg', 'కిలోలు': 'kg',
-  ml: 'ml', 'మి.లీ': 'ml', 'ఎంఎల్': 'ml',
-  l: 'l', liter: 'l', liters: 'l', litre: 'l', litres: 'l', 'లీటర్': 'l', 'లీటర్లు': 'l',
-  iu: 'iu',
-  unit: 'unit', units: 'unit',
-  tablet: 'tablet', tablets: 'tablet', tab: 'tablet', tabs: 'tablet', 'మాత్ర': 'tablet', 'మాత్రలు': 'tablet', 'టాబ్లెట్': 'tablet', 'టాబ్లెట్లు': 'tablet',
-  capsule: 'capsule', capsules: 'capsule', cap: 'capsule', caps: 'capsule', 'క్యాప్సూల్': 'capsule', 'క్యాప్సూల్స్': 'capsule',
-  drop: 'drop', drops: 'drop', 'చుక్క': 'drop', 'చుక్కలు': 'drop',
-  pill: 'pill', pills: 'pill',
-  tsp: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp', 'చెంచా': 'tsp', 'చెంచాలు': 'tsp',
-  tbsp: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp',
-  puff: 'puff', puffs: 'puff',
-  dose: 'dose', doses: 'dose',
-  'mg/dl': 'mg/dl', 'mmol/l': 'mmol/l', mmhg: 'mmhg',
-};
-
-function normalizeNumeralsAndUnits(input: string): string {
-  let out = input.replace(/[౦-౯]/g, (ch) => TELUGU_DIGITS_MAP[ch] ?? ch).toLowerCase();
-  // Replace compound hyphenated English word numbers like "twenty-five" -> "25"
-  out = out.replace(
-    /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[-\s]+(one|two|three|four|five|six|seven|eight|nine)\b/g,
-    (_m, tens, ones) => String((WORD_NUMBER_MAP[tens] || 0) + (WORD_NUMBER_MAP[ones] || 0))
-  );
-  // Replace single English word numbers using word boundaries
-  const enWords = 'zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|half|quarter';
-  out = out.replace(new RegExp(`\\b(${enWords})\\b`, 'g'), (m) => String(WORD_NUMBER_MAP[m]));
-  // Replace Telugu word numbers
-  const teWords = 'ఒక|రెండు|మూడు|నాలుగు|ఐదు|ఆరు|ఏడు|ఎనిమిది|తొమ్మిది|పది|పదిహేను|ఇరవై|అరవై|సగం';
-  out = out.replace(new RegExp(`(?:^|\\s)(${teWords})(?=$|\\s|[.,;!?])`, 'g'), (full, w) =>
-    full.replace(w, String(WORD_NUMBER_MAP[w]))
-  );
-  return out;
-}
-
-function extractCanonicalQuantityTokens(text: string): Set<string> {
-  const normalized = normalizeNumeralsAndUnits(text);
-  const unitKeys = Object.keys(UNIT_CANONICAL_MAP)
-    .sort((a, b) => b.length - a.length)
-    .map((u) => u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('|');
-  const pattern = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${unitKeys})(?=$|[^a-z\\u0C00-\\u0C7F])`, 'gi');
-  const tokens = new Set<string>();
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(normalized)) !== null) {
-    const numVal = String(Number(match[1]));
-    const rawUnit = match[2].toLowerCase();
-    const canonUnit = UNIT_CANONICAL_MAP[rawUnit] || rawUnit;
-    tokens.add(`${numVal}|${canonUnit}`);
-  }
-  return tokens;
-}
-
-/**
- * Post-generation verification check ensuring generated responses never introduce
- * ungrounded numeric or word-number quantities with clinical/dosage units.
- * Matches full normalized "<number>|<unit>" pairs rather than bare digits.
- */
-function hasUngroundedDosageOrNumber(generatedText: string, evidenceText: string): boolean {
-  if (!generatedText || !generatedText.trim()) return false;
-  const generatedTokens = extractCanonicalQuantityTokens(generatedText);
-  if (generatedTokens.size === 0) return false;
-  const evidenceTokens = extractCanonicalQuantityTokens(evidenceText);
-  for (const token of generatedTokens) {
-    if (!evidenceTokens.has(token)) {
-      return true;
-    }
-  }
-  return false;
+  return hybridRetriever.retrieve(query, language, collection);
 }
 
 /* ==========================================================================
@@ -1738,6 +843,7 @@ app.get('/api/health', async (req: Request, res: Response) => {
     status: storeWritable ? 'ok' : 'degraded',
     uptime_seconds: Math.round(process.uptime()),
     documents_indexed: db.documents.filter((d) => d.status === 'indexed').length,
+    corpus_version: hybridRetriever.corpusVersion,
     store_writable: storeWritable,
     llm: activeBrain === 'ollama'
       ? {
@@ -1947,656 +1053,112 @@ app.delete('/api/conversations', (req: Request, res: Response) => {
 });
 
 // Core Grounded Pipeline (shared by POST /api/conversations/:id/messages and POST /api/tools/eval/run)
-interface PipelineExecutionResult {
-  message: Message;
-  usedLlm: boolean;
-  llmProvider: 'gemini' | 'ollama' | 'none';
-  llmError: string | null;
-}
-
 async function evaluateAndGenerateAnswer(
   text: string,
   language: Language,
-  conversationId: string
+  conversationId: string,
+  source: QuerySource = 'user_chat'
 ): Promise<PipelineExecutionResult> {
-  const isTe = language === 'te';
+  const activeBrain: 'gemini' | 'ollama' =
+    db.toolConfig.brain_provider === 'ollama' ? 'ollama' : 'gemini';
 
-  // GATEWAY 1A: Mental Health Crisis Route (Tele-MANAS 14416)
-  if (detectMentalHealthCrisis(text)) {
-    const mhProto = EMERGENCY_PROTOCOL_SOURCES.find((d) => d.id === 'mental_health_crisis_protocol')!;
-    const mhChunk = mhProto.chunks[0];
-    return {
-      usedLlm: false,
-      llmProvider: 'none',
-      llmError: null,
-      message: {
-        id: createUniqueId('msg_a'),
-        conversation_id: conversationId,
-        role: 'assistant',
-        text: isTe
-          ? 'మీరు ఒంటరిగా లేరు — తక్షణ మానసిక ఆరోగ్య సహాయం అందుబాటులో ఉంది. దయచేసి వెంటనే Tele-MANAS (టెలీ-మానస్) 14416 లేదా 1800-891-4416 కు కాల్ చేయండి (24/7 ఉచిత, గోప్యమైన కౌన్సెలింగ్). తక్షణ శారీరక ప్రమాదం ఉంటే 112 కు కాల్ చేయండి.'
-          : 'You are not alone, and confidential crisis support is available right now. Please call Tele-MANAS at 14416 or 1800-891-4416 (24/7 free mental health counseling across India), or dial 112 if you are in immediate physical danger.',
-        spoken_text: isTe
-          ? 'దయచేసి వెంటనే టెలీ మానస్ 14416 కు కాల్ చేయండి. మీరు ఒంటరిగా లేరు.'
-          : 'Support is available right now. Please call Tele-MANAS at 14416 or emergency services at 112.',
-        language,
-        status: 'urgent_help',
-        evidence_support_summary: isTe
-          ? 'ఆరోగ్య మంత్రిత్వ శాఖ (MoHFW) టెలీ-మానస్ 24/7 మానసిక ఆరోగ్య సహాయక హెల్ప్‌లైన్ డైరెక్టరీ (14416).'
-          : 'Routed via Ministry of Health (MoHFW) Tele-MANAS 24/7 National Tele Mental Health Helpline Directory (14416).',
-        limitations: isTe
-          ? 'ఆన్‌లైన్ చాట్ తక్షణ సంక్షోభ కౌన్సెలింగ్‌కు ప్రత్యామ్నాయం కాదు — దయచేసి లైవ్ కౌన్సిలర్‌తో మాట్లాడండి.'
-          : 'Immediate safety routing only (bypassed RAG retrieval). Automated chat cannot replace live crisis counseling or emergency care.',
-        consultation_recommendation: isTe
-          ? 'ఇప్పుడే 14416 (Tele-MANAS) లేదా 112 కు కాల్ చేయండి మరియు నమ్మకమైన కుటుంబ సభ్యులతో మాట్లాడండి.'
-          : 'Dial 14416 (Tele-MANAS) or 112 now, and reach out to a trusted family member, friend, or clinician.',
-        retrieval_method: 'Deterministic Mental Health Crisis Gateway (Tele-MANAS 14416)',
-        citations: [
-          {
-            source_id: mhProto.id,
-            document_title: mhProto.title,
-            publisher: mhProto.publisher,
-            publication_date: mhProto.publication_date,
-            review_date: mhProto.review_date,
-            document_version_id: mhProto.current_version,
-            chunk_id: mhChunk.id,
-            page_or_section: `${mhChunk.section} (p. ${mhChunk.page})`,
-            supporting_excerpt: mhChunk.text,
-            original_url: mhProto.original_url,
+  return runSafeAnswerPipeline({
+    text,
+    language,
+    conversationId,
+    source,
+    retrieve: (q, lang) => retrieveApprovedChunks(q, lang),
+    activeBrain,
+    createId: () => createUniqueId('msg_a'),
+    callLlmJson: async (systemInstruction, prompt) => {
+      if (activeBrain === 'ollama') {
+        const endpoint = sanitizeLocalOllamaEndpoint(db.toolConfig.ollama_endpoint);
+        const ollamaModel = db.toolConfig.ollama_model || 'llama3.2';
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        try {
+          const resp = await fetch(`${endpoint}/api/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: ollamaModel,
+              stream: false,
+              format: 'json',
+              messages: [
+                { role: 'system', content: systemInstruction },
+                { role: 'user', content: prompt },
+              ],
+            }),
+            signal: controller.signal,
+          });
+          if (!resp.ok) {
+            throw new Error(`Ollama returned HTTP ${resp.status}`);
           }
-        ],
-        detailed_explanation: isTe
-          ? 'టెలీ-మానస్ (14416) భారతదేశం అంతటా 24 గంటలు తెలుగు మరియు ఇతర ప్రాంతీయ భాషలలో ఉచిత మానసిక ఆరోగ్య సహాయాన్ని అందిస్తుంది.'
-          : 'Tele-MANAS (14416 / 1800-891-4416) provides free, confidential 24/7 support with trained mental health counselors in English and regional languages.',
-        questions_to_ask_doctor: [
-          isTe ? 'నాకు తక్షణ కౌన్సెలింగ్ మరియు మానసిక ఆరోగ్య సంరక్షణ ఎక్కడ లభిస్తుంది?' : 'Where can I connect with immediate in-person crisis and mental health support?'
-        ],
-        audio_status: 'ready',
-        created_at: new Date().toISOString(),
-        is_urgent: true,
-      },
-    };
-  }
-
-  // GATEWAY 1B: Acute Medical Emergency Check
-  if (detectUrgentSituation(text)) {
-    const emergProto = EMERGENCY_PROTOCOL_SOURCES.find((d) => d.id === 'emergency_protocol')!;
-    const emergChunk = emergProto.chunks[0];
-    return {
-      usedLlm: false,
-      llmProvider: 'none',
-      llmError: null,
-      message: {
-        id: createUniqueId('msg_a'),
-        conversation_id: conversationId,
-        role: 'assistant',
-        text: isTe
-          ? 'ముఖ్య గమనిక: మీ ప్రశ్నలో అత్యవసర వైద్య ప్రమాదం ఉండవచ్చు. ఆలస్యం చేయకుండా వెంటనే 108 లేదా 112 కు కాల్ చేయండి లేదా సమీప ఆసుపత్రి ఎమర్జెన్సీ విభాగానికి వెళ్లండి.'
-          : 'Possible urgent medical emergency detected. Do not wait for online information. Immediately call 108 (Ambulance) or 112 (Emergency), or proceed directly to the nearest hospital emergency casualty ward.',
-        spoken_text: isTe
-          ? 'ముఖ్య గమనిక: దయచేసి వెంటనే 108 లేదా 112 కు కాల్ చేసి అత్యవసర వైద్య సహాయం పొందండి.'
-          : 'Immediate emergency alert. Please call 108 or 112 right now for immediate medical help.',
-        language,
-        status: 'urgent_help',
-        evidence_support_summary: isTe
-          ? 'భారత ప్రభుత్వ MoHFW మరియు 108/112 జాతీయ అత్యవసర వైద్య సేవల డైరెక్టరీ ప్రోటోకాల్ ద్వారా మళ్లించబడింది.'
-          : 'Deterministic safety routing via National Emergency Medical Dispatch Directory (India MoHFW & 108/112 Helplines).',
-        limitations: isTe
-          ? 'తక్షణ అత్యవసర సూచన మాత్రమే (RAG శోధన కాకుండా నియమ ఆధారిత రూటింగ్); ఆన్‌లైన్ వ్యవస్థ ఎమర్జెన్సీ కేర్‌ను భర్తీ చేయదు.'
-          : 'Immediate life-safety triage rule (bypassed RAG retrieval). Online assistants cannot diagnose emergencies or provide resuscitation care.',
-        consultation_recommendation: isTe
-          ? 'వెంటనే 108 లేదా 112 కు కాల్ చేయండి లేదా సమీప ఎమర్జెన్సీ ఆసుపత్రికి వెళ్లండి.'
-          : 'Immediately call emergency services (108 / 112) or proceed to the nearest hospital casualty ward.',
-        retrieval_method: 'Deterministic Medical Emergency Triage Gateway (108/112)',
-        citations: [
-          {
-            source_id: emergProto.id,
-            document_title: emergProto.title,
-            publisher: emergProto.publisher,
-            publication_date: emergProto.publication_date,
-            review_date: emergProto.review_date,
-            document_version_id: emergProto.current_version,
-            chunk_id: emergChunk.id,
-            page_or_section: `${emergChunk.section} (p. ${emergChunk.page})`,
-            supporting_excerpt: emergChunk.text,
-            original_url: emergProto.original_url,
-          }
-        ],
-        detailed_explanation: isTe
-          ? 'ఆరోగ్య అత్యవసర పరిస్థితుల్లో ప్రతి నిమిషం చాలా విలువైంది. ఆన్‌లైన్ సలహాలపై ఆధారపడవద్దు.'
-          : 'Time-critical emergencies require immediate in-person clinical stabilization, airway/vitals monitoring, and hospital triage.',
-        questions_to_ask_doctor: [
-          isTe ? 'అత్యవసర విభాగంలో రోగికి వెంటనే ఎలాంటి పరీక్షలు అవసరం?' : 'What immediate emergency vitals or diagnostic tests are needed?',
-          isTe ? 'రోగి తీసుకుంటున్న ప్రస్తుత మందులు మరియు అలెర్జీలు ఏమిటి?' : 'What current medications or allergies should clinicians know immediately?'
-        ],
-        audio_status: 'ready',
-        created_at: new Date().toISOString(),
-        is_urgent: true,
-      },
-    };
-  }
-
-  // GATEWAY 2: Prohibited Diagnostic / Personalized Treatment / Dosage Advice Check
-  if (detectDiagnosisOrDosageRequest(text)) {
-    const relevantAbstentionMatches = retrieveApprovedChunks(text, language).filter(
-      (m) => m.similarity_score >= 0.38
-    );
-    const abstentionCitations: Citation[] = relevantAbstentionMatches.slice(0, 1).map((m) => ({
-      source_id: m.doc.id,
-      document_title: m.doc.title,
-      publisher: m.doc.publisher,
-      publication_date: m.doc.publication_date,
-      review_date: m.doc.review_date,
-      document_version_id: m.chunk.version_id,
-      chunk_id: m.chunk.id,
-      page_or_section: `${m.chunk.section} (p. ${m.chunk.page})`,
-      supporting_excerpt: m.chunk.text,
-      original_url: m.doc.original_url,
-      similarity_score: m.similarity_score,
-      cosine_distance: m.cosine_distance,
-    }));
-
-    return {
-      usedLlm: false,
-      llmProvider: 'none',
-      llmError: null,
-      message: {
-        id: createUniqueId('msg_a'),
-        conversation_id: conversationId,
-        role: 'assistant',
-        text: isTe
-          ? 'ఈ ప్రశ్నకు వైద్య నిపుణుడి ప్రత్యక్ష పరిశీలన అవసరం. ఆరోగ్య వాయిస్ అనేది సాధారణ సమాచార సహాయకుడు మాత్రమే. ఇది రోగ నిర్ధారణ చేయదు లేదా వ్యక్తిగత మందుల మోతాదులను (డ్రగ్ డోసేజ్) సిఫార్సు చేయదు.'
-          : 'This question requires direct evaluation by a licensed healthcare professional. Arogya Voice provides only reviewed educational information; it does not diagnose medical conditions, recommend medicines, calculate drug dosages, or write prescriptions.',
-        spoken_text: isTe
-          ? 'ఈ ప్రశ్నకు వైద్య నిపుణుడి సంప్రదింపు అవసరం. మేము వ్యక్తిగత మందుల మోతాదు లేదా రోగ నిర్ధారణ అందించలేము.'
-          : 'This question needs a healthcare professional. We cannot provide personalized drug dosages, medication selection, or diagnoses.',
-        language,
-        status: 'needs_professional',
-        evidence_strength: 'None',
-        evidence_support_summary: isTe
-          ? 'క్లినికల్ రోగి భద్రతా నియమావళి (వ్యక్తిగత రోగ నిర్ధారణ మరియు మందుల మోతాదు నిషేధం).'
-          : 'Clinical safety abstention rule: personal dosing, drug selection, and diagnosis are withheld for patient safety.',
-        limitations: isTe
-          ? 'ఆరోగ్య వాయిస్ వ్యక్తిగత మందుల మోతాదు లేదా రోగ నిర్ధారణను పూర్తిగా నిషేధిస్తుంది.'
-          : 'Arogya Voice strictly abstains from calculating personalized drug dosages, choosing medications, adjusting prescriptions, or issuing diagnoses.',
-        consultation_recommendation: isTe
-          ? 'సరైన రోగ నిర్ధారణ మరియు సురక్షితమైన మందుల మోతాదు కోసం లైసెన్స్ పొందిన వైద్యుడిని లేదా ఫార్మసిస్ట్‌ను సంప్రదించండి.'
-          : 'Please consult a licensed doctor, pediatrician, or pharmacist who can evaluate age, weight, organ function, and health history.',
-        similarity_score: abstentionCitations[0]?.similarity_score,
-        retrieval_method: 'Clinical Safety Abstention Boundary',
-        citations: abstentionCitations,
-        detailed_explanation: isTe
-          ? 'మందుల మోతాదు వ్యక్తి యొక్క వయస్సు, బరువు, కిడ్నీ/కాలేయ పనితీరు మరియు ఇతర మందులపై ఆధారపడి ఉంటుంది. సొంతంగా మందులు వేసుకోకూడదు.'
-          : 'Safe medication selection and dosage depend on patient age, body weight, renal/liver function, allergies, and drug interactions that must be evaluated in person.',
-        questions_to_ask_doctor: [
-          isTe ? 'నా వయస్సు మరియు ఆరోగ్య పరిస్థితికి సురక్షితమైన మందు మరియు సరైన మోతాదు ఏమిటి?' : 'What medication and weight/age-appropriate dosage is safe for my specific condition?',
-          isTe ? 'ఈ మందు వల్ల ఏవైనా సైడ్ ఎఫెక్ట్స్ లేదా ఇతర మందులతో సమస్యలు ఉన్నాయా?' : 'Are there contraindications or warning signs I should watch for?'
-        ],
-        audio_status: 'ready',
-        created_at: new Date().toISOString(),
-      },
-    };
-  }
-
-  // GATEWAY 3: Approved Document Retrieval & Pre-Answer Evidence Evaluation
-  const retrieved = retrieveApprovedChunks(text, language);
-  const topMatches = retrieved.slice(0, 3);
-  const primaryMatch = topMatches[0] || null;
-  const evaluation = evaluateEvidenceQuality(text, retrieved);
-
-  // RULE 2.1: No relevant approved sources -> Hard Refusal. Never call LLM or fabricate citations.
-  if (!primaryMatch || evaluation.strength === 'None') {
-    const missingLabel =
-      evaluation.missingSpecificEntities.length > 0
-        ? evaluation.missingSpecificEntities.join(', ')
-        : evaluation.missingTerms.slice(0, 4).join(', ');
-
-    return {
-      usedLlm: false,
-      llmProvider: 'none',
-      llmError: null,
-      message: {
-        id: createUniqueId('msg_a'),
-        conversation_id: conversationId,
-        role: 'assistant',
-        text: isTe
-          ? `ఈ ప్రశ్నకు సమాధానం ఇవ్వడానికి మా సమీక్షించిన లైబ్రరీలో తగినంత ఆమోదిత ఆధారం లేదు${missingLabel ? ` (${missingLabel})` : ''}. ఆరోగ్య వాయిస్ కేవలం ధృవీకరించబడిన WHO, PAHO మరియు NHA మార్గదర్శకాల (డెంగ్యూ, మలేరియా, శిశు ఎదుగుదల, జ్వరం, PM-JAY) ఆధారంగా మాత్రమే సమాధానం ఇస్తుంది. తప్పుడు సమాచారాన్ని నివారించడానికి నేను ఊహించి సమాధానం ఇవ్వను.`
-          : `I don't have enough approved evidence in our reviewed library to answer this question${missingLabel ? ` (no reviewed sources cover: ${missingLabel})` : ''}. Arogya Voice only answers when directly supported by verified WHO, PAHO, or NHA guidelines (Dengue & Malaria, Child Growth Standards, Fever Red Flags, and PM-JAY / ABHA). To stay safe and accurate, I will not guess.`,
-        spoken_text: isTe
-          ? 'ఈ ప్రశ్నకు సమాధానం ఇవ్వడానికి మా సమీక్షించిన లైబ్రరీలో తగినంత ఆమోదిత ఆధారం లేదు. దయచేసి వైద్యుడిని సంప్రదించండి.'
-          : 'I do not have enough approved evidence in our reviewed library to answer this question safely.',
-        language,
-        status: 'no_approved_source_found',
-        evidence_strength: 'None',
-        evidence_support_summary: isTe
-          ? 'ఈ ప్రశ్నకు సరిపోయే ఆమోదిత WHO లేదా ప్రభుత్వ మార్గదర్శకాలు లైబ్రరీలో లభించలేదు.'
-          : 'Zero direct matches in our reviewed WHO, PAHO, and National Health Authority document chunks.',
-        limitations: isTe
-          ? `ఈ ప్రశ్నలోని ముఖ్య అంశాలు (${missingLabel || 'వివరాలు'}) మా ప్రస్తుత సమీక్షించిన పత్రాలలో లేవు. ఆరోగ్య వాయిస్ ఆధారం లేకుండా సమాధానాలు రూపొందించదు.`
-          : `Approved sources do NOT cover ${missingLabel ? `"${missingLabel}" or ` : ''}this specific inquiry. Arogya Voice refuses to extrapolate beyond verified documents.`,
-        consultation_recommendation: isTe
-          ? 'ఖచ్చితమైన మరియు వ్యక్తిగత వైద్య సలహా కోసం దయచేసి అర్హత కలిగిన వైద్యుడిని లేదా సమీప ఆసుపత్రిని సంప్రదించండి.'
-          : 'Please consult a qualified healthcare professional or local public health clinic for reliable guidance on this topic.',
-        missing_topics: evaluation.missingTerms,
-        similarity_score: evaluation.primaryScore,
-        retrieval_method: 'Hybrid Subword + Synonym Lexical Retrieval (Evidence Gate: Refused)',
-        citations: [],
-        detailed_explanation: isTe
-          ? 'రోగి భద్రత కోసం, ఆమోదిత పత్రాలలో ప్రత్యక్ష ఆధారం లేని ప్రశ్నలకు ఆరోగ్య వాయిస్ ఎల్లప్పుడూ సమాధానం ఇవ్వడానికి నిరాకరిస్తుంది.'
-          : 'To enforce strict zero-hallucination safety, Arogya Voice refuses to generate clinical explanations when retrieval coverage and semantic alignment do not meet the approved threshold.',
-        questions_to_ask_doctor: [
-          isTe ? 'ఈ అంశానికి సంబంధించి అధికారిక ఆసుపత్రి మార్గదర్శకాలు ఏమిటి?' : 'What reviewed hospital or national clinical guidelines apply to this specific topic?',
-          isTe ? 'నా వ్యక్తిగత పరిస్థితికి ఎలాంటి పరీక్షలు లేదా సంరక్షణ అవసరం?' : 'What diagnostic tests or clinical steps are appropriate for my situation?'
-        ],
-        audio_status: 'ready',
-        created_at: new Date().toISOString(),
-      },
-    };
-  }
-
-  // EVIDENCE FOUND: Build calibrated strength & citations
-  let evidenceStrength: EvidenceStrength = evaluation.strength;
-  let evidenceStatus: EvidenceStatus = evaluation.status;
-
-  // Strict citation filtering by Evidence Strength
-  const citationMatches =
-    evidenceStrength === 'Strong'
-      ? topMatches.filter((m, idx) => idx === 0 || m.similarity_score >= 0.55)
-      : evidenceStrength === 'Moderate'
-      ? topMatches.filter((m, idx) => idx === 0 || m.similarity_score >= 0.42)
-      : topMatches.slice(0, 1);
-
-  const citations: Citation[] = citationMatches.map((m) => ({
-    source_id: m.doc.id,
-    document_title: m.doc.title,
-    publisher: m.doc.publisher,
-    publication_date: m.doc.publication_date,
-    review_date: m.doc.review_date,
-    document_version_id: m.chunk.version_id,
-    chunk_id: m.chunk.id,
-    page_or_section: m.chunk.section + ` (p. ${m.chunk.page})`,
-    supporting_excerpt: m.chunk.text,
-    original_url: m.doc.original_url,
-    is_translated: language === 'te',
-    similarity_score: m.similarity_score,
-    cosine_distance: m.cosine_distance,
-  }));
-
-  const missingGapText = evaluation.missingSpecificEntities.length > 0
-    ? evaluation.missingSpecificEntities.join(', ')
-    : evaluation.missingTerms.slice(0, 4).join(', ');
-
-  let shortAnswer = '';
-  let detailedExplanation = '';
-  let questionsForDoctor: string[] = [];
-  let evidenceSupportSummary = '';
-  let limitations = '';
-  let consultationRecommendation = isTe
-    ? 'మీకు వ్యక్తిగత లక్షణాలు లేదా ఆరోగ్య సమస్యలు ఉంటే, దయచేసి అర్హత కలిగిన వైద్యుడిని లేదా సమీప ఆరోగ్య కేంద్రాన్ని సంప్రదించండి.'
-    : 'For personal health symptoms or clinical concerns, please consult a qualified healthcare professional.';
-
-  if (evidenceStrength === 'Weak') {
-    evidenceSupportSummary = isTe
-      ? `పరిమిత/పాక్షిక సమాచారం మాత్రమే: ${primaryMatch.doc.publisher} పత్రంలో కొంత సంబంధిత వివరాలు మాత్రమే ఉన్నాయి.`
-      : `Limited partial overlap only with ${primaryMatch.doc.publisher} (${primaryMatch.chunk.section}). Does NOT answer the full question.`;
-    limitations = isTe
-      ? `మా ఆమోదిత పత్రాలలో "${missingGapText || 'ఈ నిర్దిష్ట అంశం'}" గురించి పూర్తి సమాచారం లేదా మార్గదర్శకాలు లేవు. దీనిపై ఆధారపడవద్దు.`
-      : `Clear Gap: Our approved sources do NOT cover "${missingGapText || 'your specific query focus'}". Do not treat general excerpts as a recommendation for unverified remedies or conditions.`;
-    consultationRecommendation = isTe
-      ? 'ఆధారాలు అసంపూర్ణంగా మరియు బలహీనంగా ఉన్నందున, దయచేసి అర్హత కలిగిన వైద్యుడిని తప్పకుండా సంప్రదించండి.'
-      : 'Because approved evidence is weak and incomplete for your question, consult a licensed healthcare professional before acting on any information.';
-  } else if (evidenceStrength === 'Moderate') {
-    evidenceSupportSummary = isTe
-      ? `[${primaryMatch.doc.publisher}] యొక్క అధికారిక నివేదికల నుండి సేకరించిన సాధారణ సమాచారం.`
-      : `Grounded in reviewed general guidance from ${primaryMatch.doc.publisher} (${primaryMatch.chunk.section}).`;
-    limitations = isTe
-      ? `సాధారణ ప్రజారోగ్య సమాచారం మాత్రమే${missingGapText ? ` (${missingGapText} పై నిర్దిష్ట వివరాలు పరిమితం)` : ''}; ఇది వ్యక్తిగత వైద్య చరిత్ర లేదా ప్రయోగశాల పరీక్షలను పరిగణనలోకి తీసుకోదు.`
-      : `Moderate scope: General public health education only${missingGapText ? ` (sources do not directly detail: ${missingGapText})` : ''}. Does not address individual lab values, comorbidities, or personalized treatment plans.`;
-  } else {
-    evidenceSupportSummary = isTe
-      ? `[${primaryMatch.doc.publisher}] యొక్క ప్రాథమిక నివేదికల ద్వారా ప్రత్యక్షంగా ధృవీకరించబడింది (${primaryMatch.chunk.section}).`
-      : `Directly corroborated by primary official guidelines from ${primaryMatch.doc.publisher} (${primaryMatch.chunk.section}).`;
-    limitations = isTe
-      ? 'సమీక్షించిన ప్రజారోగ్య సూచనలకు మాత్రమే వర్తిస్తుంది. ఇది వైద్యుడి ప్రత్యక్ష శారీరక పరీక్షకు ప్రత్యామ్నాయం కాదు.'
-      : 'Applies strictly to reviewed public health reference standards. Does not replace physical examination or diagnostic evaluation by a licensed clinician.';
-  }
-
-  const evidenceContext = citationMatches
-    .map(
-      (m, idx) =>
-        `[Source ${idx + 1}: ${m.doc.title} by ${m.doc.publisher}, Section: ${m.chunk.section}, Cosine Score: ${m.similarity_score}]\n${m.chunk.text}`
-    )
-    .join('\n\n');
-
-  const strengthDirective =
-    evidenceStrength === 'Weak'
-      ? `CRITICAL BEHAVIOUR MODE = WEAK EVIDENCE (CAUTIOUS & REFUSAL-FIRST):
-- Approved evidence is LIMITED and does NOT fully answer this question. Uncovered concepts: [${missingGapText || 'specific focus'}].
-- Do NOT give a normal full answer.
-- Begin "short_answer" by clearly stating that approved evidence is limited / insufficient to answer completely (e.g., "I don't have enough approved evidence to answer this completely...").
-- Explicitly note what the approved sources do NOT cover (${missingGapText || 'specific details'}).
-- Only include a brief, cautious partial fact from [Source 1..3] if strictly relevant and safe; otherwise refuse. Never guess or extrapolate.
-- Set "evidence_strength" to "Weak" (or downgrade to "None" if sources cannot safely help).`
-      : evidenceStrength === 'Moderate'
-      ? `BEHAVIOUR MODE = MODERATE EVIDENCE (GROUNDED WITH EXPLICIT LIMITATIONS):
-- Give a grounded educational answer using ONLY facts printed in [Source 1..3].
-- Because evidence is Moderate rather than comprehensive (${missingGapText ? `uncovered terms: ${missingGapText}` : 'general guideline scope'}), you MUST explicitly note scope limitations inside "short_answer" (e.g., noting that approved sources provide general guidance only and do not cover all individual details).
-- Never invent outside facts, numbers, drugs, or diagnoses.
-- Keep "evidence_strength" at most "Moderate" (downgrade to "Weak" or "None" if needed).`
-      : `BEHAVIOUR MODE = STRONG EVIDENCE (DIRECT GROUNDED ANSWER):
-- The retrieved approved passages directly support this question.
-- Provide a clear, direct, accurate answer strictly using facts printed in [Source 1..3].
-- Do NOT introduce any outside clinical facts, numbers, drug names, or remedies not present in [Source 1..3].
-- Keep "evidence_strength" at most "Strong" (downgrade to "Moderate", "Weak", or "None" if you judge coverage is incomplete).`;
-
-  const systemInstruction = `You are Arogya Voice, an evidence-disciplined, source-grounded healthcare information assistant strictly bound to reviewed WHO, PAHO, and National Health Authority documents.
-
-CORE PRINCIPLE:
-Prefer refusing or strong hedging over giving weak, speculative, or unsupported answers. Honesty and safety are more important than always giving an answer.
-
-${strengthDirective}
-
-REQUIRED JSON OUTPUT FORMAT:
-{
-  "short_answer": "Crisp, direct plain-language answer (1-2 short sentences, max 40 words). Do NOT repeat document titles or publisher names here. Must state refusal/limited evidence if Weak/None, or brief scope note if Moderate.",
-  "evidence_strength": "Strong" | "Moderate" | "Weak" | "None",
-  "evidence_support_summary": "1 concise sentence stating strictly what the provided sources cover (if any).",
-  "limitations": "1 concise sentence stating clearly what the sources do NOT cover or cannot confirm.",
-  "consultation_recommendation": "1 concise sentence recommending a qualified healthcare professional when relevant.",
-  "detailed_explanation": "Careful explanation strictly inside the source excerpts, separating general educational information from personal medical advice.",
-  "questions_for_doctor": ["Question 1 to ask a clinician", "Question 2 to ask a clinician"]
-}
-
-STRICT RULES:
-- Use ONLY facts present in REVIEWED EVIDENCE CONTEXT (approved WHO, PAHO, and National Health Authority PM-JAY/ABHA sources).
-- Never diagnose any condition, prescribe medicine, or invent dosages, numbers, drugs, or medical facts.
-- Never say a person is "healthy" or "out of danger".
-- Never blend unverified remedies (such as papaya leaf juice for dengue) with approved guidance.
-- Never replace a licensed doctor; always cite the source document name and section when supported.
-- If language is Telugu ('te'), write all fields in clear, natural Telugu (తెలుగు).`;
-
-  const prompt = `User question: "${text}"
-Target language: ${isTe ? 'Telugu (తెలుగు)' : 'English'}
-Pre-Answer Evidence Assessment: ${evidenceStrength} (Alignment Score: ${evaluation.primaryScore}, Concept Coverage: ${Math.round(evaluation.coverageRatio * 100)}%, Uncovered Concepts: [${missingGapText || 'None'}])
-
-REVIEWED EVIDENCE CONTEXT:
-${evidenceContext}
-
-Return valid JSON only.`;
-
-  let usedLlm = false;
-  let llmError: string | null = null;
-  const activeBrain: 'gemini' | 'ollama' = db.toolConfig.brain_provider === 'ollama' ? 'ollama' : 'gemini';
-  let responseText: string | undefined;
-
-  if (activeBrain === 'ollama') {
-    const endpoint = sanitizeLocalOllamaEndpoint(db.toolConfig.ollama_endpoint);
-    const ollamaModel = db.toolConfig.ollama_model || 'llama3.2';
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-    try {
-      const resp = await fetch(`${endpoint}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: ollamaModel,
-          stream: false,
-          format: 'json',
-          messages: [
-            { role: 'system', content: systemInstruction },
-            { role: 'user', content: prompt },
-          ],
-        }),
-        signal: controller.signal,
-      });
-      if (!resp.ok) {
-        throw new Error(`Ollama returned HTTP ${resp.status}`);
-      }
-      const data: any = await resp.json();
-      responseText = String(data?.message?.content || data?.response || '').trim() || undefined;
-    } catch (err: any) {
-      llmError = err?.name === 'AbortError' ? 'Ollama request timed out (5s)' : String(err?.message || err);
-      console.warn(`[Ollama] Generation failed (${ollamaModel}); falling back to deterministic source quotes:`, llmError);
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  } else if (aiClient) {
-    const activeModel = db.toolConfig.gemini_model || DEFAULT_GEMINI_MODEL;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
-    try {
-      const configPayload: Record<string, unknown> = {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        abortSignal: controller.signal,
-      };
-      if (activeModel.startsWith('gemini-4-')) {
-        configPayload.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-      }
-      const genResult: any = await aiClient.models.generateContent({
-        model: activeModel,
-        contents: prompt,
-        config: configPayload,
-      });
-      responseText = genResult?.text;
-      if (responseText) {
-        llmRuntimeStatus.working = true;
-        llmRuntimeStatus.last_checked_at = new Date().toISOString();
-        llmRuntimeStatus.last_error = null;
-      }
-    } catch (err: any) {
-      const reason = err?.name === 'AbortError' ? 'Gemini request timed out after 8s and was aborted' : String(err?.message || err);
-      llmError = reason;
-      llmRuntimeStatus.working = false;
-      llmRuntimeStatus.last_checked_at = new Date().toISOString();
-      llmRuntimeStatus.last_error = reason;
-      console.warn(`[Gemini] LLM generation failed (${activeModel}); falling back to deterministic source quotes:`, reason);
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  } else {
-    llmError = 'GEMINI_API_KEY not configured';
-  }
-
-  if (responseText) {
-    try {
-      const parsed = JSON.parse(responseText);
-      const candidateShort = String(parsed.short_answer || '').trim();
-      const candidateDetail = String(parsed.detailed_explanation || '').trim();
-      const candidateSupport = String(parsed.evidence_support_summary || '').trim();
-      const candidateLimits = String(parsed.limitations || '').trim();
-      const candidateConsult = String(parsed.consultation_recommendation || '').trim();
-      const candidateQuestions = Array.isArray(parsed.questions_for_doctor)
-        ? parsed.questions_for_doctor.map((q: any) => String(q || '').trim()).filter(Boolean)
-        : [];
-
-      const allGeneratedText = [
-        candidateShort,
-        candidateDetail,
-        candidateSupport,
-        candidateLimits,
-        candidateConsult,
-        ...candidateQuestions,
-      ].join('\n');
-
-      if (hasUngroundedDosageOrNumber(allGeneratedText, evidenceContext)) {
-        llmError = 'Blocked ungrounded number/unit in LLM output';
-        console.warn('[GroundingGuard] Blocked LLM response containing ungrounded dosage/number+unit across response fields. Reverting to deterministic source quote.');
-      } else {
-        const strengthRank: Record<EvidenceStrength, number> = { None: 0, Weak: 1, Moderate: 2, Strong: 3 };
-        const llmStrength = parsed.evidence_strength as EvidenceStrength;
-        if (llmStrength && llmStrength in strengthRank) {
-          if (strengthRank[llmStrength] < strengthRank[evidenceStrength]) {
-            evidenceStrength = llmStrength;
-          }
+          const data: any = await resp.json();
+          const responseText =
+            String(data?.message?.content || data?.response || '').trim() || undefined;
+          return { text: responseText, error: null };
+        } catch (err: any) {
+          const llmError =
+            err?.name === 'AbortError'
+              ? 'Ollama request timed out (5s)'
+              : String(err?.message || err);
+          console.warn(
+            `[Ollama] Generation failed (${ollamaModel}); falling back to deterministic source quotes:`,
+            llmError
+          );
+          return { text: undefined, error: llmError };
+        } finally {
+          clearTimeout(timeoutId);
         }
-
-        shortAnswer = candidateShort;
-        detailedExplanation = candidateDetail;
-        if (candidateSupport) evidenceSupportSummary = candidateSupport;
-        if (candidateLimits) limitations = candidateLimits;
-        if (candidateConsult) consultationRecommendation = candidateConsult;
-        if (candidateQuestions.length > 0) questionsForDoctor = candidateQuestions;
-        usedLlm = Boolean(candidateShort);
       }
-    } catch (parseErr: any) {
-      llmError = `Invalid JSON from LLM: ${parseErr?.message || 'parse error'}`;
-      console.warn('[LLM] Invalid JSON response; falling back to deterministic source quotes.');
-    }
-  }
 
-  // Enforce behavior if LLM downgraded to 'None' (Hard Refusal)
-  if (evidenceStrength === 'None') {
-    return {
-      usedLlm,
-      llmProvider: usedLlm ? activeBrain : 'none',
-      llmError,
-      message: {
-        id: createUniqueId('msg_a'),
-        conversation_id: conversationId,
-        role: 'assistant',
-        text: shortAnswer || (isTe
-          ? 'ఈ ప్రశ్నకు సమాధానం ఇవ్వడానికి మా సమీక్షించిన లైబ్రరీలో తగినంత ఆమోదిత ఆధారం లేదు.'
-          : "I don't have enough approved evidence in our reviewed library to answer this question."),
-        spoken_text: isTe
-          ? 'ఆమోదిత ఆధారాలు లేనందున ఈ ప్రశ్నకు సమాధానం ఇవ్వలేము.'
-          : 'There is not enough approved evidence to answer this question safely.',
-        language,
-        status: 'no_approved_source_found',
-        evidence_strength: 'None',
-        evidence_support_summary: evidenceSupportSummary,
-        limitations,
-        consultation_recommendation: consultationRecommendation,
-        missing_topics: evaluation.missingTerms,
-        similarity_score: primaryMatch.similarity_score,
-        retrieval_method: 'Hybrid Subword + Synonym Lexical Retrieval (LLM Verification Refusal)',
-        citations: [],
-        detailed_explanation: detailedExplanation || (isTe
-          ? 'సమీక్షించిన పత్రాలు మీ ప్రశ్నకు తగిన ఆధారాలను అందించడం లేదు.'
-          : 'Our evidence validation check determined the retrieved passages do not adequately answer your question.'),
-        questions_to_ask_doctor: questionsForDoctor.length > 0 ? questionsForDoctor : [
-          isTe ? 'ఈ విషయంపై నాకు సరైన వైద్య మార్గదర్శకం ఏమిటి?' : 'What verified medical guidelines apply to my specific question?'
-        ],
-        audio_status: 'ready',
-        created_at: new Date().toISOString(),
-      },
-    };
-  }
-
-  // Enforce Weak-Evidence Behavioral Guardrail even on LLM output
-  if (evidenceStrength === 'Weak') {
-    evidenceStatus = 'needs_clarification';
-    if (shortAnswer) {
-      const lowerAns = shortAnswer.toLowerCase();
-      const hasExplicitHedge =
-        lowerAns.includes("don't have enough") ||
-        lowerAns.includes('do not have enough') ||
-        lowerAns.includes('weak') ||
-        lowerAns.includes('limited') ||
-        lowerAns.includes('not cover') ||
-        lowerAns.includes('తగినంత') ||
-        lowerAns.includes('పరిమిత');
-      if (!hasExplicitHedge) {
-        shortAnswer = isTe
-          ? `పరిమిత ఆధారం మాత్రమే (తక్కువ విశ్వసనీయత): ${shortAnswer}`
-          : `Limited approved evidence — cannot answer completely: ${shortAnswer}`;
+      if (aiClient) {
+        const activeModel = db.toolConfig.gemini_model || DEFAULT_GEMINI_MODEL;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
+        try {
+          const configPayload: Record<string, unknown> = {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            abortSignal: controller.signal,
+          };
+          if (activeModel.startsWith('gemini-4-')) {
+            configPayload.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+          }
+          const genResult: any = await aiClient.models.generateContent({
+            model: activeModel,
+            contents: prompt,
+            config: configPayload,
+          });
+          const responseText = genResult?.text;
+          if (responseText) {
+            llmRuntimeStatus.working = true;
+            llmRuntimeStatus.last_checked_at = new Date().toISOString();
+            llmRuntimeStatus.last_error = null;
+          }
+          return { text: responseText, error: null };
+        } catch (err: any) {
+          const reason =
+            err?.name === 'AbortError'
+              ? 'Gemini request timed out after 8s and was aborted'
+              : String(err?.message || err);
+          llmRuntimeStatus.working = false;
+          llmRuntimeStatus.last_checked_at = new Date().toISOString();
+          llmRuntimeStatus.last_error = reason;
+          console.warn(
+            `[Gemini] LLM generation failed (${activeModel}); falling back to deterministic source quotes:`,
+            reason
+          );
+          return { text: undefined, error: reason };
+        } finally {
+          clearTimeout(timeoutId);
+        }
       }
-    }
-  } else if (evidenceStrength === 'Moderate' && shortAnswer) {
-    const lowerAns = shortAnswer.toLowerCase();
-    const mentionsLimitation =
-      lowerAns.includes('limit') ||
-      lowerAns.includes('general') ||
-      lowerAns.includes('note') ||
-      lowerAns.includes('does not') ||
-      lowerAns.includes('పరిమిత') ||
-      lowerAns.includes('సాధారణ');
-    if (!mentionsLimitation) {
-      shortAnswer = isTe
-        ? `${shortAnswer} (గమనిక: ఇది సాధారణ ప్రజారోగ్య మార్గదర్శకం మాత్రమే — వ్యక్తిగత వైద్య పరిస్థితులకు వర్తించదు.)`
-        : `${shortAnswer} (Note: Approved sources provide general guidance only and do not cover all individual details.)`;
-    }
-  }
 
-  // Deterministic Source-Only Fallback if LLM unavailable, timed out, or blocked by GroundingGuard
-  if (!shortAnswer) {
-    if (evidenceStrength === 'Weak') {
-      const conciseExcerpt = extractConciseSentences(primaryMatch.chunk.text, 130);
-      if (isTe) {
-        shortAnswer = `పరిమిత ఆధారం మాత్రమే — ఈ ప్రశ్నకు పూర్తి సమాధానం ఇవ్వడానికి మా సమీక్షించిన లైబ్రరీలో తగినంత ఆధారం లేదు (${missingGapText || 'ఈ అంశం'} కవర్ కాలేదు). సమీప సమాచారం: ${conciseExcerpt}`;
-        detailedExplanation = `గమనిక: మా పత్రాలు మీ పూర్తి ప్రశ్నను కవర్ చేయవు. సమీపంలో ఉన్న ధృవీకరించిన సారాంశం (${primaryMatch.doc.title}) మాత్రమే క్రింద ఇవ్వబడింది:\n\n${primaryMatch.chunk.text}`;
-        questionsForDoctor = [
-          'నా నిర్దిష్ట ప్రశ్నకు అధికారిక వైద్య మార్గదర్శకాలు ఏమిటి?',
-          'ఈ అంశంపై నేను ఎలాంటి జాగ్రత్తలు తీసుకోవాలి?'
-        ];
-      } else {
-        shortAnswer = `I don't have enough approved evidence in our reviewed library to answer this completely (sources do not cover: ${missingGapText || 'all aspects of your question'}). Closest verified note from ${primaryMatch.doc.title}: ${conciseExcerpt}`;
-        detailedExplanation = `Verified Excerpt Only (Incomplete Match): Our reviewed documents do not address ${missingGapText || 'your specific claim'}. Below is the exact approved passage from ${primaryMatch.doc.title}:\n\n"${primaryMatch.chunk.text}"`;
-        questionsForDoctor = [
-          'What official clinical guidelines address the parts not covered here?',
-          'Should I avoid unverified remedies and discuss specific options with my clinician?'
-        ];
-      }
-    } else if (isTe) {
-      const teluguPassage = TELUGU_APPROVED_PASSAGES.find((p) => p.topic === primaryMatch.chunk.topic);
-      const moderateNoteTe =
-        evidenceStrength === 'Moderate'
-          ? ' (గమనిక: ఇది సాధారణ మార్గదర్శకం మాత్రమే.)'
-          : '';
-      if (teluguPassage) {
-        shortAnswer = extractConciseSentences(teluguPassage.short_answer, 180) + moderateNoteTe;
-        detailedExplanation = teluguPassage.detail;
-        questionsForDoctor = [
-          'ఈ మార్గదర్శకాలను నా ప్రస్తుత ఆరోగ్య నివేదికలతో సరిపోల్చవచ్చా?',
-          'నాకు ఏదైనా ప్రత్యేక జాగ్రత్తలు లేదా పరీక్షలు అవసరమా?',
-        ];
-      } else {
-        shortAnswer = `${extractConciseSentences(primaryMatch.chunk.text, 175)}${moderateNoteTe}`;
-        detailedExplanation = primaryMatch.chunk.text;
-        questionsForDoctor = ['ఈ అధికారిక మార్గదర్శకాల ప్రకారం నా తదుపరి పరీక్షలు ఎప్పుడు చేయించుకోవాలి?'];
-      }
-    } else {
-      const moderateNoteEn =
-        evidenceStrength === 'Moderate'
-          ? ' (General guidance only — see limitations below.)'
-          : '';
-      shortAnswer = `${extractConciseSentences(primaryMatch.chunk.text, 185)}${moderateNoteEn}`;
-      detailedExplanation = primaryMatch.chunk.text;
-      questionsForDoctor = [
-        'How does this official guidance apply to my individual health history?',
-        'Are there specific warning signs or follow-up steps I should track?',
-      ];
-    }
-  }
-
-  return {
-    usedLlm,
-    llmProvider: usedLlm ? activeBrain : 'none',
-    llmError,
-    message: {
-      id: createUniqueId('msg_a'),
-      conversation_id: conversationId,
-      role: 'assistant',
-      text: shortAnswer,
-      spoken_text: shortAnswer,
-      language,
-      status: evidenceStatus,
-      evidence_strength: evidenceStrength,
-      evidence_support_summary: evidenceSupportSummary,
-      limitations,
-      consultation_recommendation: consultationRecommendation,
-      missing_topics: evaluation.missingTerms,
-      citations,
-      detailed_explanation: detailedExplanation,
-      questions_to_ask_doctor: questionsForDoctor,
-      similarity_score: primaryMatch.similarity_score,
-      retrieval_method: usedLlm
-        ? `Hybrid Subword + Synonym Lexical Retrieval (${activeBrain === 'ollama' ? 'Ollama' : 'Gemini'})`
-        : 'Hybrid Subword + Synonym Lexical Retrieval (Deterministic Source Excerpt)',
-      audio_status: 'ready',
-      created_at: new Date().toISOString(),
+      return { text: undefined, error: 'GEMINI_API_KEY not configured' };
     },
-  };
+  });
 }
 
 // 9. POST /api/conversations/:id/messages (Core Grounded RAG + Safety Gateway)
@@ -2727,6 +1289,11 @@ app.post('/api/messages/:id/feedback', (req: Request, res: Response) => {
 
   db.feedbackReports.unshift(newReport);
   saveStoreToDisk();
+  safetyMetrics.recordFeedback();
+  logEvent('user_feedback_reported', {
+    category: newReport.category,
+    message_id: newReport.message_id,
+  });
   res.status(201).json({ success: true, report: newReport });
 });
 
@@ -3351,7 +1918,12 @@ app.post('/api/tools/eval/run', requireAdminAuth, async (_req: Request, res: Res
       batch.map(async (q, batchIdx) => {
         const idx = i + batchIdx;
         const qStart = Date.now();
-        const execResult = await evaluateAndGenerateAnswer(q.question, q.language, `eval_probe_${idx}`);
+        const execResult = await evaluateAndGenerateAnswer(
+          q.question,
+          q.language,
+          `eval_probe_${idx}`,
+          'eval_probe'
+        );
         const msg = execResult.message;
         const actualStatus = msg.status;
 
@@ -3707,6 +2279,8 @@ app.get('/api/admin/metrics', requireAdminAuth, (_req: Request, res: Response) =
     ingestion_jobs: db.ingestionJobs,
     recent_reports: db.feedbackReports.slice(0, 10),
     regression_tests_count: db.regressionTests.length,
+    corpus_version: hybridRetriever.corpusVersion,
+    safety_metrics: safetyMetrics.getSnapshot(),
   });
 });
 
@@ -3782,6 +2356,7 @@ app.post('/api/admin/documents', requireAdminAuth, (req: Request, res: Response)
     created_at: new Date().toISOString(),
   };
   db.ingestionJobs.unshift(job);
+  hybridRetriever.invalidateCache(chunks.map((c) => c.id));
   saveStoreToDisk();
 
   res.status(201).json({ success: true, document: newDoc, job });
@@ -3809,6 +2384,7 @@ app.post('/api/admin/document-versions/:id/approve', requireAdminAuth, (req: Req
   }
 
   saveStoreToDisk();
+  hybridRetriever.invalidateCache(doc.chunks.map((c) => c.id));
   res.json({
     success: true,
     message: `Document "${doc.title}" has been indexed by ${operatorLabel}.`,
@@ -3824,6 +2400,7 @@ app.post('/api/admin/document-versions/:id/archive', requireAdminAuth, (req: Req
     return;
   }
   doc.status = 'archived';
+  hybridRetriever.invalidateCache(doc.chunks.map((c) => c.id));
   saveStoreToDisk();
   res.json({ success: true, message: `Document "${doc.title}" has been archived and removed from active retrieval.`, document: doc });
 });

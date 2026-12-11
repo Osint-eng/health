@@ -609,6 +609,7 @@ export const AskPage: React.FC<AskPageProps> = ({
           <MicrophoneButton
             isRecording={true}
             recordingDuration={recordingSeconds}
+            language={language}
             onClick={stopVoiceRecording}
           />
         </div>
@@ -639,10 +640,10 @@ export const AskPage: React.FC<AskPageProps> = ({
             <button
               type="button"
               onClick={startVoiceRecording}
-              aria-label="Start Voice Recording"
-              className="w-10 h-10 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center shrink-0 transition-transform active:scale-95"
+              aria-label={isTe ? 'వాయిస్ రికార్డింగ్ ప్రారంభించండి' : 'Start voice recording'}
+              className="w-11 h-11 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center shrink-0 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1"
             >
-              <Mic className="w-5 h-5" />
+              <Mic className="w-5 h-5" aria-hidden="true" />
             </button>
 
             {/* Text input field */}
@@ -651,16 +652,17 @@ export const AskPage: React.FC<AskPageProps> = ({
               value={inputText}
               maxLength={MAX_MESSAGE_LENGTH}
               onChange={(e) => setInputText(e.target.value)}
+              aria-label={isTe ? 'మీ ఆరోగ్య ప్రశ్న టైప్ చేయండి' : 'Type your health question'}
               placeholder={isTe ? t.composerPlaceholder : 'Type your question or tap the mic...'}
-              className={`flex-1 text-xs sm:text-sm text-slate-900 placeholder-slate-400 bg-transparent border-none focus:outline-none ${
+              className={`flex-1 text-sm text-slate-900 placeholder-slate-500 bg-transparent border-none focus:outline-none ${
                 isTe ? 'font-telugu' : ''
               }`}
             />
 
             {inputText.length >= 800 && (
               <span
-                className={`text-[10px] font-semibold px-1.5 shrink-0 ${
-                  inputText.length >= MAX_MESSAGE_LENGTH ? 'text-rose-600' : 'text-amber-600'
+                className={`text-xs font-semibold px-1.5 shrink-0 ${
+                  inputText.length >= MAX_MESSAGE_LENGTH ? 'text-rose-700' : 'text-amber-700'
                 }`}
               >
                 {inputText.length}/{MAX_MESSAGE_LENGTH}
@@ -671,15 +673,15 @@ export const AskPage: React.FC<AskPageProps> = ({
             <button
               type="submit"
               disabled={!inputText.trim()}
-              aria-label="Send Message"
-              className="w-10 h-10 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-200 text-white disabled:text-slate-400 flex items-center justify-center shrink-0 transition-all shadow-xs"
+              aria-label={isTe ? 'సందేశం పంపండి' : 'Send message'}
+              className="w-11 h-11 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-200 text-white disabled:text-slate-600 flex items-center justify-center shrink-0 transition-all shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4" aria-hidden="true" />
             </button>
           </form>
 
           {/* Assistant Boundary Footer Note */}
-          <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400 px-1">
+          <div className="mt-1.5 flex items-center justify-between text-xs text-slate-600 px-1">
             <span>{isTe ? 'ఆధారం: WHO & myScheme అధికారిక మార్గదర్శకాలు' : 'Reviewed sources: WHO & myScheme official records'}</span>
             <span>{language === 'te' ? 'తెలుగు మోడ్' : 'English v1.0'}</span>
           </div>

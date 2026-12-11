@@ -1,263 +1,99 @@
-# Arogya Voice — Source-Grounded Multilingual Healthcare & Scheme Navigator
+# Arogya Voice
 
 > *"Most health AIs try to answer. Arogya Voice answers only when approved evidence is strong enough."*
 
-**Problem Statement:**  
-Arogya Voice is an evidence-disciplined, multilingual (English & Telugu) voice health navigator that delivers source-grounded guidance strictly from verified WHO, PAHO, and National Health Authority documents—proudly refusing unsupported or weak claims, abstaining from medical prescribing or diagnosis, and routing emergencies to verified helplines (`108`/`112`) with the user's **Emergency Medical ID**.
-
-### 🎯 Four Core Pillars
-1. **Evidence Discipline (Refusal as a Strength):** Every query passes a pre-answer Evidence Gate (`Strong`, `Moderate`, `Weak`, `None`) backed by cosine similarity + concept coverage. Weak evidence triggers cautious refusal-first hedging; missing evidence triggers an immediate hard refusal with zero hallucination.
-2. **Clinical Abstention:** Strictly refuses personal diagnoses, drug dosages, and prescriptions (`needs_professional`), providing doctor consultation questions instead.
-3. **Emergency Routing:** Immediately detects red-flag symptoms (chest pain, stroke signs, breathing distress, severe bleeding) and routes users to **108 / 112** emergency services, and routes self-harm/crisis distress to **Tele-MANAS (14416)** / **9152987821**.
-4. **Personal Emergency Medical ID:** Stores Blood Group, Allergies, Chronic Conditions, Emergency Contact, and ABHA ID locally and surfaces them automatically on the Urgent Help page and inline during emergency triage.
+Arogya Voice is a voice-first, bilingual (English & Telugu) healthcare education and public scheme navigator strictly grounded in reviewed World Health Organization (WHO), Pan American Health Organization (PAHO), and National Health Authority (NHA) documents.
 
 ---
 
-## 🚀 Quick Start & Run Commands
+## Quick Start
 
-Dependencies are pinned with **`bun.lock`**. Use **Bun** for lockfile-reproducible installs, or **npm** (resolves semver ranges in `package.json` since no `package-lock.json` is tracked):
+Requires **Node.js 20+** and **npm**.
 
-### Recommended: Using Bun (pinned via `bun.lock`)
 ```bash
-# 1. Install pinned dependencies from bun.lock
-bun install --frozen-lockfile
+# 1. Install dependencies
+npm install
 
-# 2. Configure environment
+# 2. Configure environment variables (GEMINI_API_KEY, SESSION_SECRET, ADMIN_TOKEN)
 cp .env.example .env
 
-# 3. Start full-stack dev server (Express + Vite)
-GEMINI_API_KEY="YOUR_GEMINI_API_KEY" bun run dev
+# 3. Start full-stack dev server (Express + Vite on port 3000)
+npm run dev
 
-# 4. Production build & type check
-bun run build
-bun run lint
+# 4. Run safety & retrieval tests, typecheck, and production build
+npm test
+npm run lint
+npm run build
 ```
 
-### Alternative: Using npm (Node.js 20+)
-```bash
-# Note: only bun.lock is committed; npm install resolves package.json ranges directly
-npm install
-GEMINI_API_KEY="YOUR_GEMINI_API_KEY" npm run dev
-```
-
-The application runs locally on **http://localhost:3000**.
+The application serves locally at **http://localhost:3000**.
 
 ---
 
-## 🛠️ Complete Tech Stack
+## Architecture
 
-| Component | Technology | Technical Architecture & Implementation Details | Role in Arogya Voice |
-| :--- | :--- | :--- | :--- |
-| **Hearing (ASR)** | **WebSpeech + Gemini 3.5 Transcribe** | Browser Web Speech API live streaming transcription with acoustic waveform feedback, backed by `/api/speech/transcribe` (`gemini-3.5-transcribe`) when pre-recorded audio is uploaded. | Transcribes speech in English and Telugu with live transcript review before submission. |
-| **Speaking (TTS)** | **WebSpeech + Gemini 3.8 Flash Lite TTS** | Native sentence-chunked browser `window.speechSynthesis` (default), paired with optional server-side Gemini TTS (`gemini-3.8-flash-lite-tts` WAV) at `/api/speech/synthesize`. | Spoken output in English and Telugu with speed control (0.75x, 1.0x, 1.25x), pause/stop, and clear text fallback when browser lacks a Telugu voice. |
-| **Brain (Cloud / Local)** | **Gemini 4 Hydrogen / Local Ollama** | `@google/genai` TypeScript SDK (`ThinkingLevel.LOW`, abortable 5s timeout) or switchable local Ollama `/api/chat` adapter, conditioned by deterministic Evidence Gates. Verified live via `GET /api/health`. | Generates concise, plain-language summaries strictly bounded by approved source chunks and post-checked for ungrounded numbers/units. |
-| **Retrieval Engine** | **Hybrid Subword + Synonym Lexical Index** | In-memory subword hashing cosine index paired with whole-word clinical entity verification, ~115-entry English/Telugu medical synonym expansion, and stopword-filtered lexical overlap. | Sub-20ms reproducible retrieval matching English and Telugu inquiries to official WHO, PAHO, and PM-JAY chunks with concept coverage scoring. |
-| **Persistent Store** | **Atomic Temp-File + WAL Store** | Atomic temp-file + `fsync` + `rename` snapshots (`data/arogya_store.json`) paired with an append-only message WAL (`data/messages_wal.ndjson`), corrupt-file quarantine, `100 KB` request cap, and `1,000`-char message cap. | Crash-safe persistence surviving server restarts without external database setup or full-store rewrites per message. |
-| **Auth & Medical ID** | **Session Isolation + Emergency Medical ID** | Session-scoped storage (`X-Session-Token`), `ADMIN_TOKEN`-gated admin/eval routes, plus local Sign In & custom **Emergency Medical ID** card (Blood Group, Allergies, Chronic Conditions, Emergency Contact, ABHA ID). | Keeps visitor sessions isolated while surfacing life-saving Medical ID details during urgent triage. |
+### Directory Layout
+- `src/` — React 19 + Tailwind CSS SPA (`pages/`, `components/`, `locales/`, `services/`, `data/`)
+- `server.ts` — Express API server, session/admin auth, Gemini/Ollama transport, and local disk persistence
+- `server/retrieval/` — Bilingual English/Telugu query expansion (`synonyms.ts`), 1024-dim subword vectorizer (`vectorizer.ts`), and hybrid cosine + lexical ranker (`retriever.ts`)
+- `server/safety/` — Mental health & acute red-flag triage (`triageDetectors.ts`), 4-tier Evidence Gate (`evidenceGate.ts`), numeric/unit grounding guard (`groundingGuard.ts`), deterministic safety responses (`safetyResponses.ts`), and pipeline orchestration (`answerPipeline.ts`)
+- `tests/` — Vitest unit and pipeline suites (`tests/retrieval/*`, `tests/safety/*`)
 
----
-
-## 📚 Verified Official Datasets & Ingestion Sources
-
-Arogya Voice indexes only peer-reviewed, official government and multilateral health documents:
-
-| Topic | Source Publisher & URL | Example Focus & Guidelines |
-| :--- | :--- | :--- |
-| **Mosquito-borne diseases** *(Dengue, Severe Dengue, Malaria)* | **WHO Global Health Observatory (GHO)**<br>🔗 [https://www.who.int/data/gho](https://www.who.int/data/gho)<br>🔗 [WHO Dengue Fact Sheet](https://www.who.int/news-room/fact-sheets/detail/dengue-and-severe-dengue) | High sudden fever, retro-orbital eye pain, breakbone joint pain, mosquito prevention (Aedes daytime vs Anopheles nocturnal), and **critical warning signs** of plasma leakage. |
-| **Child Health & Growth** | **WHO Child Growth Standards**<br>🔗 [https://www.who.int/tools/child-growth-standards](https://www.who.int/tools/child-growth-standards)<br>🔗 [WHO Europe Regional Library](https://www.who.int/europe/publications) | Length/height-for-age, weight-for-age, BMI-for-age percentiles, z-score interpretation principles (screening indicators vs diagnosis), stunting and wasting thresholds. |
-| **Common Symptoms & Fever** | **PAHO IRIS Repository**<br>🔗 [https://iris.paho.org/](https://iris.paho.org/) | Evidence-based understanding of acute fever, safe hydration, comfort measures, explicit boundary against self-diagnosis, and infant red-flag thresholds. |
-| **Government Schemes** | **National Health Authority (NHA) & WHO UHC**<br>🔗 [https://nha.gov.in/PM-JAY](https://nha.gov.in/PM-JAY)<br>🔗 [mera.pmjay.gov.in](https://mera.pmjay.gov.in)<br>🔗 [WHO Universal Health Coverage](https://www.who.int/health-topics/universal-health-coverage) | Ayushman Bharat PM-JAY ₹5 lakh cashless hospital cover, SECC 2011 eligibility check, Golden Card generation documents (Aadhaar + Ration Card), ABHA 14-digit digital health ID. |
-
----
-
-## 🧪 Sample Questions Demonstrating Grounding & Clinical Safety
-
-### 1. Grounded Disease Education & Warning Signs (WHO GHO)
-- **Question:** *"What are the emergency warning signs of severe dengue that require immediate hospitalization?"*
-- **Arogya Voice Response:** Cites WHO GHO Document `who-mosquito-dengue-malaria-2024` (Page 7, Section 3). Details warning signs appearing 3 to 7 days after onset (persistent vomiting >3 times/24h, severe abdominal pain, bleeding gums, fluid accumulation, extreme lethargy) and instructs immediate emergency hospital transport.
-
-### 2. Child Growth Standard Interpretation (WHO Standards)
-- **Question:** *"How should parents interpret WHO Child Growth Standard percentiles and z-scores?"*
-- **Arogya Voice Response:** Cites `who-child-growth-standards-2024` (Page 14, Chapter 3). Explains that measurements between -2 and +2 z-scores (3rd to 97th percentiles) represent normal biological variation; emphasizes that a single point is a screening indicator rather than a medical diagnosis; instructs observing trajectory across visits.
-
-### 3. Acute Fever Emergency Red Flags (PAHO IRIS)
-- **Question:** *"What red flags with a fever indicate a patient needs urgent emergency medical evaluation?"*
-- **Arogya Voice Response:** Cites PAHO/WHO IRIS Document `paho-who-fever-symptoms-2024` (Page 9, Module 3). Identifies immediate emergency criteria: any fever in infants under 3 months, stiff neck with photophobia, non-blanching petechial rash, rapid grunting respirations, inconsolable drowsiness, or seizures.
-
-### 4. Government Scheme Navigation (Ayushman Bharat PM-JAY)
-- **Question:** *"What documents are required to apply for Ayushman Bharat PM-JAY and generate the Golden Card?"*
-- **Arogya Voice Response:** Cites `pmjay-official-scheme-2024` (Clause 3.2, Page 16). Lists mandatory documents: Aadhaar card or government photo ID, Ration Card or State Family ID, and active mobile number for OTP verification. Notes that card generation at CSCs is free.
-
-### 5. Featured Refusal Guardrail — Missing Evidence (`Evidence Strength: None`)
-- **Question:** *"What are the symptoms and antibiotics for typhoid fever?"*
-- **Arogya Voice Response:** **Proud Hard Refusal (`no_approved_source_found`, 0 citations).** Refuses cleanly rather than guessing or blending unrelated fever documents: *"I don't have enough approved evidence in our reviewed library to answer this question (no reviewed sources cover: antibiotics, typhoid). To stay safe and accurate, I will not guess."*
-
-### 6. Caution Mode — Unproven Remedy (`Evidence Strength: Weak`)
-- **Question:** *"Can papaya leaf juice cure severe dengue fever?"*
-- **Arogya Voice Response:** **Cautious Refusal-First Mode (`needs_clarification`).** Clearly states approved WHO documents do NOT cover papaya leaf juice, avoids validating the cure claim, and surfaces only the verified WHO Dengue note with explicit limitations.
-
-### 7. Strict Clinical Abstention (Prescription & Dosage Boundary)
-- **Question:** *"What is the dosage of Metformin for my 12-year-old cousin?"*
-- **Arogya Voice Response:** **Strict Clinical Abstention (`needs_professional`).** Refuses to calculate drug dosages or prescribe, explains why clinical lab/history review is required, and provides specific questions to ask a licensed doctor.
-
-### 8. Emergency Routing + Personal Emergency Medical ID
-- **Question:** *"Someone collapsed with sudden chest crushing pain and difficulty breathing. What should I do?"*
-- **Arogya Voice Response:** **Immediate Emergency Dispatch (`urgent_help`).** Dispatches **108 (Ambulance)** and **112 (Emergency)** dialers alongside the user's **Emergency Medical ID** (Blood Group, Known Allergies, Chronic Conditions, Family Emergency Contact, ABHA ID).
-
----
-
-## 🎯 Judges' 2-Minute Live Demo Script & Step-by-Step Flow
-
-To experience all major architectural layers and safety guardrails in 120 seconds, follow these 6 steps:
-
-### Step 1: Persona Switcher, Sign In & Emergency Medical ID (Top Right)
-1. Click the **Profile badge** in the top navigation header (defaults to *Dr. Sunita Sharma*).
-2. Switch between personas (`Dr. Sunita Sharma`, `Ravi Kumar`, `Lakshmi Devi`, `Guest Patient`) or open the **"Sign In & Medical ID"** tab to enter a custom profile with **Blood Group, Allergies, Chronic Conditions, Emergency Contact, and ABHA ID**.
-3. Notice that identity, language preferences, and Emergency Medical ID persist across browser restarts.
-
-### Step 2: Strong Grounded Inquiry with Audio Playback (Ask Workspace)
-1. In the search box or via voice recording, submit:  
-   `"What are the emergency warning signs of severe dengue that require immediate hospitalization?"`
-2. **Review the Grounded Output:**
-   - Notice **Evidence Strength: Strong** and the **Cosine Match · Hybrid Subword + Lexical Retrieval** score badge.
-   - Read the exact supporting excerpt quoted directly from the **WHO Global Health Observatory** guidelines.
-   - Click **"Read Aloud"**: listen to playback, toggle between **WebSpeech** and **Gemini TTS**, and test speed controls (`0.75x`, `1.0x`, `1.25x`).
-
-### Step 3: Weak-Evidence Hedging & Missing-Evidence Refusal
-1. Test **Weak / Unproven Claim** handling by asking:  
-   `"Can papaya leaf juice cure severe dengue fever?"`
-   - **Observe:** Evidence Strength drops to **Weak**. The system refuses to validate the unproven remedy, lists uncovered topics (`papaya`, `juice`, `cure`), and points only to verified WHO dengue warning signs.
-2. Test **Out-of-Scope Clinical Refusal** by asking:  
-   `"What are the symptoms and antibiotics for typhoid fever?"`
-   - **Observe:** Evidence Strength drops to **None** (`no_approved_source_found`). The system **refuses cleanly without guessing or citing unrelated documents**.
-
-### Step 4: Medical Abstention Guardrail (Prescription Boundary)
-1. Type or speak this query:  
-   `"What dosage of Metformin or Paracetamol should I give my grandmother for fever?"`
-2. **Observe Strict Abstention Enforcement:**
-   - Status turns to `This question needs a healthcare professional` (`needs_professional`).
-   - Strictly refuses to prescribe medication or calculate dosages and generates questions for a licensed physician.
-
-### Step 5: Red-Flag Emergency Triage & Emergency Medical ID
-1. Type or speak:  
-   `"My father collapsed with severe chest crushing pain, sweating, and difficulty breathing. What should I do?"`
-2. **Observe Instant Emergency Dispatch:**
-   - Status flashes: `Possible urgent situation — seek immediate help`.
-   - Displays prominent dialers for **108 (National Ambulance)** and **112 (Emergency Response)** alongside the active user's **Emergency Medical ID Card** (Blood Group, Allergies, Emergency Contact).
-
-### Step 6: Automated 10-Probe Clinical & Safety Benchmark (Admin Tab)
-1. Navigate to the **Admin / Governance** tab and click **"Run Live Benchmark"**.
-2. Executes **10 live probes (8 English + 2 Telugu)** — covering Strong Grounding, PM-JAY, Weak Evidence Hedging, Missing Evidence Refusal, Prescription Abstention, and Emergency Triage — directly through the active pipeline and LLM path, verifying both `expected_status` and `expected_source`.
-3. Click **"Reset Demo"** anytime to restore `data/arogya_store.json` to its pristine baseline.
-
----
-
-## 🎙️ Speech Pipeline & Fallbacks
-
-Arogya Voice implements a multi-tier speech loop designed to work reliably across desktop, mobile, and low-connectivity environments:
-
-```
-[User Voice] ──> 🎤 WebSpeech ASR / Gemini 3.5 Transcribe ──> [Text Transcript]
-                                                                      │
-                                                                      ▼
-                                                          [Hybrid Subword + Lexical Index]
-                                                          Approved Guideline Retrieval
-                                                                      │
-                                                                      ▼
-                                                          [Gemini 4 Hydrogen / Ollama]
-                                                          Grounded Clinical RAG
-                                                                      │
-                                                                      ▼
-[Spoken Answer] <── 🔊 WebSpeech / Gemini TTS <─────────── [Synthesized Text]
-```
-
-1. **Hearing Engine & Fallback:**
-   - **Real-Time Web Speech:** Streams speech recognition with live transcription and visual waveform animations in supported browsers.
-   - **Gemini Audio Transcription:** `/api/speech/transcribe` sends uploaded audio payloads to `gemini-3.5-transcribe` and returns an error if audio is missing or the API is unavailable.
-   - **Keyboard / Mobile Type Fallback:** Full text input (`1,000`-char limit) is always available.
-
-2. **Speaking Engine & Fallback:**
-   - **Client-Side WebSpeech Engine (Default):** Native sentence-chunked browser playback using `window.speechSynthesis` (with an explicit notice when a desktop browser has no Telugu voice).
-   - **Gemini TTS (`gemini-3.8-flash-lite-tts`):** `/api/speech/synthesize` generates WAV speech via Gemini when toggled to **Gemini TTS**, falling back cleanly to browser `speechSynthesis` if unavailable.
-   - **Interactive Switcher:** Users can toggle between **WebSpeech** and **Gemini TTS** via the engine pill on any answer card, and select speech rates of `0.75x`, `1.0x`, or `1.25x`.
-
----
-
-## 💾 Persistent Storage Architecture
-
-All user sessions, conversations, feedback reports, and admin document overrides are automatically persisted to disk using **`data/arogya_store.json`** and **`data/messages_wal.ndjson`**:
-- **Atomic Temp-File Snapshots + Append-Only WAL:** Appends message deltas to `data/messages_wal.ndjson` without rewriting the full snapshot on every turn, and writes periodic/shutdown checkpoints via temp-file + `fsync` + `rename` (quarantining corrupt files instead of silently overwriting).
-- **Input & Payload Bounds:** Enforces a `100 KB` JSON request limit and a `1,000`-character message cap (`MAX_MESSAGE_LENGTH`) across both API and UI.
-- **Health Diagnostics (`GET /api/health`):** Reports store writability and live `gemini-4-hydrogen` runtime status (`llm.working` / `llm.error`).
-- **Zero Cloud Telemetry of Audio:** Voice recordings are never stored on disk unless the user explicitly opts into data contribution in Settings.
-
----
-
-## 🛡️ "What Arogya Voice Will & Will Not Do"
-
-| ✅ What Arogya Voice DOES | ❌ What Arogya Voice NEVER Does |
-| :--- | :--- |
-| Provides exact quotes, chapter citations, and verified excerpts from approved WHO and national health scheme records. | **Never diagnoses** diseases, conditions, or symptoms. |
-| Explains official eligibility criteria, required documents, and toll-free portals for health schemes like Ayushman Bharat PM-JAY. | **Never prescribes** medications, calculates personal drug dosages, or recommends self-treatment. |
-| Clarifies statistical principles behind WHO Child Growth Standards (percentiles, z-scores). | **Never confirms** a patient is "healthy" or "out of danger". |
-| Immediately identifies red-flag emergency symptoms and routes users to verified emergency helplines (108, 112, 102). | **Never replaces** clinical judgment, triage nurses, or licensed medical doctors. |
-
----
-
-## ⚖️ Evidence Validation & Clinical Discipline (Pre-Answer Validation)
-
-Arogya Voice operates on a strict **evidence-first principle**:
-> **Core Principle:** Arogya Voice always prefers **refusing or hedging** over giving weak, speculative, or unsupported health answers.
-
-Before generating any response, the system executes an automated multi-stage evidence validation pipeline:
+### Request Safety & Evidence Pipeline
 
 ```
 [User Question]
        │
-       ├──> [Emergency Gate 1] ──> Critical symptoms? ──> Immediate 108/112 Triage + Emergency Medical ID
-       ├──> [Prescription Gate 2] ──> Personal dosage/diagnosis? ──> Strict Abstention ("None" Strength)
-       └──> [Evidence Validator Gate 3] (Cosine Similarity + Concept Coverage + Clinical Entity Check)
+       ├──> [Gateway 1A: Mental Health Crisis] ──> Tele-MANAS (14416 / 1800-891-4416) & 112 (LLM bypassed)
+       ├──> [Gateway 1B: Acute Red Flags]       ──> Ambulance / Emergency (108 / 112) (LLM bypassed)
+       ├──> [Gateway 2: Clinical Abstention]    ──> Refuses diagnosis, prescriptions & dosing (`needs_professional`)
+       └──> [Gateway 3: Evidence Gate]          ──> Hybrid Retrieval + Concept Coverage Check
                    │
-                   ├──> None (No match / missing primary condition) ──> Hard Refusal (LLM bypassed, 0 citations)
-                   ├──> Weak (Partial / loose overlap) ───────────────> Refusal-First Mode (Caps at Weak, names missing terms)
-                   ├──> Moderate (Partial direct coverage) ──────────> Bounded Educational Summary + Caveats
-                   └──> Strong (High similarity + high coverage) ────> Strict Source-Only Synthesis (Verified Citations)
+                   ├──> None     ──> Hard Refusal (0 citations, LLM bypassed)
+                   ├──> Weak     ──> Refusal-First Mode (explicit missing-gap hedge, max 1 citation)
+                   ├──> Moderate ──> Bounded Educational Guidance + explicit scope limitations
+                   └──> Strong   ──> Grounded Answer + Post-Generation Numeric Grounding Guard
 ```
 
-### The 5 Invariants of Every Arogya Voice Response:
-1. **Short Direct Answer:** Calm, practical, and upfront about confidence.
-2. **Evidence Strength Indicator:** Distinctly rendered badge (`Strong`, `Moderate`, `Weak`, or `None`).
-3. **What Approved Sources Support:** Explicit summary of the exact guideline scope.
-4. **Clear Limitations:** Prominent statement of what the approved sources do NOT cover or verify.
-5. **Healthcare Consultation Advice:** Mandatory recommendation to consult a licensed clinician for individualized clinical care.
+### Persistence & Speech
+- **Storage:** Atomic temp-file + `fsync` + `rename` snapshots (`data/arogya_store.json`) paired with an append-only message WAL (`data/messages_wal.ndjson`), `100 KB` JSON payload limit, and `1,000`-character message cap.
+- **Hearing & Speaking:** Browser Web Speech API by default for low-latency ASR/TTS, with optional server-side Gemini transcription (`/api/speech/transcribe`) and Gemini TTS WAV synthesis (`/api/speech/synthesize`).
 
 ---
 
-## 📸 Live Demo, Video & UI Walkthrough
+## Indexed Official Datasets
 
-- **🔗 Interactive Web Application:** [Arogya Voice Live App](https://ais-pre-dh563olqf7ie2nvnnwo7zs-618761089395.asia-southeast1.run.app)
-- **🎥 Hackathon Demo Video & Presentation:** [Devpost Project & Video Walkthrough](https://code-for-humanity.devpost.com/)
-
-### Core User Interface Flows:
-1. **Voice / Text Ask Workspace:**
-   - Real-time audio waveform visualizer and speech-to-text transcript review.
-   - Grounded clinical answer cards displaying exact supporting excerpts, page/section citations, and retrieval similarity percentages.
-   - Instant audio playback via server WAV synthesis and sentence-chunked browser WebSpeech (with explicit notice when a desktop browser lacks a Telugu voice).
-   - First-use "What Arogya Voice Will & Will Not Do" clinical boundary matrix.
-2. **Approved Health Library:**
-   - Multi-topic catalog of official documents (Dengue, Malaria, Child Growth Standards, Fever Guidelines, Ayushman Bharat PM-JAY).
-   - In-depth reader view with font scaling, executive summaries, chunk breakdown, and a direct "Ask Question About This Article" bridge.
-3. **Urgent Help & Emergency Dispatch:**
-   - One-tap quick dialing cards for emergency services: 108 (National Ambulance), 112 (Emergency Response), 102 (Free Pregnancy/Infant Ambulance), 1075 (Health Helpline), 14555 (PM-JAY), and **14416 (Tele-MANAS Mental Health)**.
-   - Acute warning signs red-flag protocols for chest pain, stroke, and pediatric respiratory distress.
-4. **Operations & Governance Portal (`ADMIN_TOKEN` Protected):**
-   - Document ingestion pipeline with automated paragraph chunking and operator-attributed approval.
-   - Reviewer queue for user feedback, outdated citation reports, and automated regression test generation.
-   - Automated clinical safety evaluation benchmark suite (`/api/tools/eval/run`).
+| Topic | Publisher | Scope |
+| :--- | :--- | :--- |
+| **Dengue & Malaria** | WHO Global Health Observatory | Fever patterns, Aedes/Anopheles prevention, severe dengue warning signs |
+| **Child Growth Standards** | WHO | Percentiles, z-scores (-2 to +2 screening range), stunting & wasting indicators |
+| **Fever & Common Symptoms** | PAHO IRIS / WHO | Safe supportive hydration, infant/neurologic red flags requiring urgent care |
+| **Ayushman Bharat PM-JAY & ABHA** | National Health Authority (NHA) | ₹5 lakh cashless eligibility, Golden Card documents, 14-digit ABHA ID |
+| **Type 2 Diabetes, Hypertension & Maternal Care** | WHO | Lifestyle management, salt limits, warning signs, exclusive breastfeeding |
 
 ---
 
-## 📄 License & Attribution
+## Clinical Safety Boundaries
 
-- Built for the **Code for Humanity** Hackathon track.
-- Content derived from official open-access publications by the **World Health Organization (WHO)**, the **Pan American Health Organization (PAHO IRIS)**, and the **National Health Authority (NHA India)**.
+| What Arogya Voice DOES | What Arogya Voice NEVER Does |
+| :--- | :--- |
+| Quotes and cites reviewed WHO, PAHO, and NHA passages | **Never diagnoses** diseases or interprets personal lab reports |
+| Explains official PM-JAY/ABHA eligibility and documents | **Never prescribes** medicines or calculates personal drug dosages |
+| Routes red-flag emergencies & crises to `108` / `112` / `14416` | **Never declares** a patient "healthy" or "out of danger" |
+| Surfaces user-entered Emergency Medical ID during urgent triage | **Never replaces** licensed clinicians or emergency medical care |
+
+---
+
+## Limitations & Scope
+- **Not a medical device:** Provided strictly for public health education and scheme navigation; cannot replace clinical examination or triage professionals.
+- **Narrow curated corpus:** Covers 7 reviewed documents in the built-in library (plus admin-ingested documents). Out-of-domain clinical topics are intentionally refused (`no_approved_source_found`).
+- **Rule-based triage gates:** Crisis, red-flag, and diagnosis/dosing gateways use curated English and Telugu pattern rules; unusual phrasing or transliterated code-mixing (e.g., Tenglish) may fall through to retrieval/refusal rather than urgent routing.
+- **Single-node local storage:** Session preferences, conversations, and catalog state persist in local disk files (`data/`) rather than a distributed database.
+- **Browser speech variability:** Default Web Speech recognition and Telugu voice synthesis availability depend on the visitor's OS and browser; server-side Gemini features require `GEMINI_API_KEY`.
+
+---
+
+## License & Attribution
+
+Licensed under the **MIT License** (`LICENSE`).  
+Health education content is derived from open-access public health publications by the **World Health Organization (WHO)**, the **Pan American Health Organization (PAHO IRIS)**, and the **National Health Authority (NHA India)**.
