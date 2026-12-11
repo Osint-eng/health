@@ -60,6 +60,22 @@ export function createInitialIngestionJobs(): IngestionJob[] {
       chunks_count: 5,
       created_at: '2024-12-01T10:00:00Z',
     },
+    {
+      id: 'job-107',
+      document_title: 'NDMA & MoHFW Guidelines on Prevention and Management of Heat-Related Illness',
+      publisher: 'National Disaster Management Authority (NDMA) & MoHFW (NPCCHH), Government of India',
+      status: 'indexed',
+      chunks_count: 5,
+      created_at: '2024-12-02T10:00:00Z',
+    },
+    {
+      id: 'job-108',
+      document_title: 'Janani Suraksha Yojana (JSY) & Pradhan Mantri Matru Vandana Yojana (PMMVY) Official Guide',
+      publisher: 'MoHFW (National Health Mission) & Ministry of Women and Child Development (MWCD), Government of India',
+      status: 'indexed',
+      chunks_count: 5,
+      created_at: '2024-12-03T10:00:00Z',
+    },
   ];
 }
 

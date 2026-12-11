@@ -59,6 +59,18 @@ export const ENGLISH_SYNONYM_MAP: Record<string, string[]> = {
   amb: ['anemia', 'mukt', 'bharat'],
   ifa: ['iron', 'folic', 'acid', 'anemia'],
   pmsma: ['antenatal', 'pregnancy', 'maternal', 'anemia'],
+  heatwave: ['heat', 'wave', 'extreme', 'loo'],
+  heatstroke: ['heat', 'stroke', 'sunstroke', 'heatwave'],
+  sunstroke: ['heatstroke', 'heat', 'stroke', 'heatwave'],
+  dehydration: ['fluids', 'water', 'ors', 'hydration'],
+  buttermilk: ['majjiga', 'chaas', 'fluids', 'hydration'],
+  loo: ['heatwave', 'extreme', 'heat'],
+  jsy: ['janani', 'suraksha', 'yojana', 'institutional', 'delivery'],
+  pmmvy: ['pradhan', 'mantri', 'matru', 'vandana', 'yojana', 'maternity'],
+  jssk: ['janani', 'shishu', 'suraksha', 'free', 'delivery'],
+  mcp: ['mother', 'child', 'protection', 'card'],
+  dbt: ['direct', 'benefit', 'transfer', 'bank'],
+  maternity: ['maternal', 'pregnancy', 'pmmvy', 'jsy'],
 };
 
 export const TELUGU_EXPANSION_MAP: Record<string, string[]> = {
@@ -170,6 +182,23 @@ export const TELUGU_EXPANSION_MAP: Record<string, string[]> = {
   'ఉసిరి': ['amla', 'iron absorption'],
   'నులిపురుగుల': ['deworming', 'hookworm', 'anemia'],
   'అలసట': ['tiredness', 'fatigue', 'weakness'],
+  // Heatwave & Heat-Related Illness
+  'వడదెబ్బ': ['heatwave', 'heatstroke', 'heat exhaustion', 'sunstroke'],
+  'ఎండకాలం': ['heatwave', 'extreme heat', 'summer'],
+  'ఎండ': ['heatwave', 'extreme heat', 'shade'],
+  'వేడిగాలులు': ['heatwave', 'loo', 'extreme heat'],
+  'డీహైడ్రేషన్': ['dehydration', 'fluids', 'ors', 'hydration'],
+  'మజ్జిగ': ['buttermilk', 'fluids', 'hydration'],
+  'నిమ్మరసం': ['lemon water', 'fluids', 'hydration'],
+  'నీడ': ['shade', 'cooling', 'heatwave'],
+  'చెమటలు': ['sweating', 'heat exhaustion', 'heat cramps'],
+  // Maternal Schemes (JSY / PMMVY)
+  'జననీ సురక్ష': ['jsy', 'janani suraksha yojana', 'institutional delivery'],
+  'మాతృ వందన': ['pmmvy', 'pradhan mantri matru vandana yojana', 'maternity benefit'],
+  'ప్రసవం': ['delivery', 'institutional delivery', 'jsy', 'jssk'],
+  'గర్భవతి': ['pregnant women', 'pregnancy', 'antenatal', 'maternity'],
+  'అంగన్‌వాడీ': ['anganwadi', 'pmmvy', 'maternity', 'register'],
+  'ఆశా': ['asha', 'jsy', 'register', 'antenatal'],
   'వ్యాధి': ['disease', 'condition', 'symptoms'],
   'వైద్యుడిని': ['doctor', 'clinician', 'pediatrician'],
   // Unverified Remedies & Out-of-Domain Clinical Entities (preserve accurate Weak/None gating)

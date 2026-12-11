@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   TtsAudioCache,
+  computeCloudCooldownMs,
   getSpeechErrorMessage,
   normalizeTextForSpeech,
   rankVoiceForLanguage,
@@ -66,5 +67,17 @@ describe('Speech Orchestrator decision helpers (src/services/speech)', () => {
   it('provides localized bilingual error strings', () => {
     expect(getSpeechErrorMessage('NO_TELUGU_VOICE', 'en')).toContain('Telugu audio');
     expect(getSpeechErrorMessage('NO_TELUGU_VOICE', 'te')).toContain('తెలుగు ఆడియో');
+    expect(getSpeechErrorMessage('AUTOPLAY_BLOCKED', 'en')).toContain('tap play');
+    expect(getSpeechErrorMessage('AUTOPLAY_BLOCKED', 'te')).toContain('ప్లే');
+    expect(getSpeechErrorMessage('STT_SWITCHED_TO_CLOUD', 'en')).toContain('cloud recording');
+    expect(getSpeechErrorMessage('STT_SWITCHED_TO_CLOUD', 'te')).toContain('క్లౌడ్ రికార్డింగ్');
+  });
+
+  it('applies tiered cloud cooldowns for unconfigured vs transient errors', () => {
+    expect(computeCloudCooldownMs({ status: 503, code: 'NOT_CONFIGURED' })).toBe(60_000);
+    expect(computeCloudCooldownMs({ status: 503, message: 'GEMINI_API_KEY is not configured' })).toBe(60_000);
+    expect(computeCloudCooldownMs({ status: 504, code: 'TIMEOUT' })).toBe(15_000);
+    expect(computeCloudCooldownMs({ status: 502, code: 'EMPTY_OUTPUT' })).toBe(15_000);
+    expect(computeCloudCooldownMs({ status: 400, message: 'Bad request' })).toBe(0);
   });
 });

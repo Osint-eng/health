@@ -324,28 +324,64 @@ export const api = {
     return res.json();
   },
 
+  async getSpeechStatus(): Promise<{ cloud_configured: boolean; timeout_ms: number; max_text_chars: number }> {
+    const res = await apiFetch('/api/speech/status');
+    if (!res.ok) return { cloud_configured: false, timeout_ms: 8000, max_text_chars: 1000 };
+    return res.json();
+  },
+
   async transcribeAudio(audioBase64: string, mimeType: string, language: string = 'en') {
-    const res = await apiFetch('/api/speech/transcribe', {
-      method: 'POST',
-      jsonBody: { audio_base64: audioBase64, mime_type: mimeType, language },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw Object.assign(new Error(data.error || 'Audio transcription failed'), { status: res.status });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const res = await apiFetch('/api/speech/transcribe', {
+        method: 'POST',
+        jsonBody: { audio_base64: audioBase64, mime_type: mimeType, language },
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw Object.assign(new Error(data.error || 'Audio transcription failed'), {
+          status: res.status,
+          code: data.code,
+        });
+      }
+      return data;
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw Object.assign(new Error('Audio transcription timed out'), { status: 504, code: 'TIMEOUT' });
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    return data;
   },
 
   async synthesizeSpeech(text: string, language: Language = 'en') {
-    const res = await apiFetch('/api/speech/synthesize', {
-      method: 'POST',
-      jsonBody: { text, language },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw Object.assign(new Error(data.error || 'Gemini TTS synthesis failed'), { status: res.status });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const res = await apiFetch('/api/speech/synthesize', {
+        method: 'POST',
+        jsonBody: { text, language },
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw Object.assign(new Error(data.error || 'Gemini TTS synthesis failed'), {
+          status: res.status,
+          code: data.code,
+        });
+      }
+      return data;
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw Object.assign(new Error('Gemini TTS synthesis timed out'), { status: 504, code: 'TIMEOUT' });
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    return data;
   },
 
   async runEvaluationSuite() {

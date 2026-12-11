@@ -11,10 +11,12 @@ export type SpeechErrorCode =
   | 'NO_SPEECH'
   | 'AUDIO_TOO_LONG'
   | 'CLOUD_STT_UNAVAILABLE'
+  | 'STT_SWITCHED_TO_CLOUD'
   | 'NO_TELUGU_VOICE'
   | 'TTS_UNSUPPORTED'
   | 'TTS_STALLED'
   | 'TTS_SYNTHESIS_ERROR'
+  | 'AUTOPLAY_BLOCKED'
   | 'CLOUD_TTS_UNAVAILABLE';
 
 export interface SpeechError {
@@ -82,6 +84,7 @@ const DEFAULT_MAX_RECORDING_BYTES = 3_500_000; // Keeps base64 safely under Expr
 const CLOUD_TTS_MAX_CHARS = 950; // Safely under Express 1,000-character limit
 const BROWSER_TTS_START_WATCHDOG_MS = 1_500;
 const CLOUD_COOLDOWN_MS = 60_000;
+const CLOUD_TRANSIENT_COOLDOWN_MS = 15_000;
 const VOICE_LOAD_TIMEOUT_MS = 1_000;
 
 const SPEECH_ERROR_MESSAGES: Record<SpeechErrorCode, Record<Language, string>> = {
@@ -105,6 +108,10 @@ const SPEECH_ERROR_MESSAGES: Record<SpeechErrorCode, Record<Language, string>> =
     en: 'Voice transcription is temporarily unavailable. You can type your question directly.',
     te: 'వాయిస్ ట్రాన్స్‌క్రిప్షన్ తాత్కాలికంగా అందుబాటులో లేదు. మీరు నేరుగా టైప్ చేయవచ్చు.',
   },
+  STT_SWITCHED_TO_CLOUD: {
+    en: 'Browser voice unavailable — switched to cloud recording. Tap stop when finished speaking.',
+    te: 'బ్రౌజర్ వాయిస్ అందుబాటులో లేదు — క్లౌడ్ రికార్డింగ్ ప్రారంభమైంది. మాట్లాడటం పూర్తయ్యాక స్టాప్ నొక్కండి.',
+  },
   NO_TELUGU_VOICE: {
     en: "Telugu audio isn't available on this device right now. The full answer is shown in text.",
     te: 'ఈ పరికరంలో ప్రస్తుతం తెలుగు ఆడియో అందుబాటులో లేదు. పూర్తి సమాధానం టెక్స్ట్‌లో ఉంది.',
@@ -120,6 +127,10 @@ const SPEECH_ERROR_MESSAGES: Record<SpeechErrorCode, Record<Language, string>> =
   TTS_SYNTHESIS_ERROR: {
     en: 'Could not play audio in this browser. Tap retry or read the answer above.',
     te: 'ఈ బ్రౌజర్‌లో ఆడియో ప్లే కాలేదు. మళ్లీ ప్రయత్నించండి లేదా పై సమాధానాన్ని చదవండి.',
+  },
+  AUTOPLAY_BLOCKED: {
+    en: 'Audio is ready — tap play once more to hear it.',
+    te: 'ఆడియో సిద్ధంగా ఉంది — వినడానికి ప్లే బటన్‌ను మరోసారి నొక్కండి.',
   },
   CLOUD_TTS_UNAVAILABLE: {
     en: 'Cloud voice is temporarily unavailable. The full answer remains visible to read.',
@@ -352,10 +363,17 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-function isCloudUnconfiguredError(err: any): boolean {
+export function computeCloudCooldownMs(err: any): number {
+  const code = String(err?.code || '').toUpperCase();
   const status = Number(err?.status);
   const message = String(err?.message || '').toLowerCase();
-  return status === 503 && message.includes('not configured');
+  if (code === 'NOT_CONFIGURED' || (status === 503 && message.includes('not configured'))) {
+    return CLOUD_COOLDOWN_MS;
+  }
+  if (code === 'TIMEOUT' || code === 'UPSTREAM_ERROR' || status === 502 || status === 503 || status === 504) {
+    return CLOUD_TRANSIENT_COOLDOWN_MS;
+  }
+  return 0;
 }
 
 export class SpeechRecognitionService {
@@ -806,8 +824,9 @@ export class SpeechOrchestrator implements SpeechService {
             options.onFinal(transcript, 'gemini');
           } catch (err: any) {
             if (runId !== this.listenRunId) return;
-            if (isCloudUnconfiguredError(err)) {
-              this.cloudSttCooldownUntil = Date.now() + CLOUD_COOLDOWN_MS;
+            const cooldown = computeCloudCooldownMs(err);
+            if (cooldown > 0) {
+              this.cloudSttCooldownUntil = Date.now() + cooldown;
             }
             options.onStateChange?.('idle');
             options.onError(createSpeechError('CLOUD_STT_UNAVAILABLE', options.language, 'gemini', true));
@@ -871,6 +890,7 @@ export class SpeechOrchestrator implements SpeechService {
         settled = true;
 
         if (shouldFallbackSttToCloud(rawCode) && this.hasMediaRecorder() && Date.now() >= this.cloudSttCooldownUntil) {
+          options.onNotice?.(getSpeechErrorMessage('STT_SWITCHED_TO_CLOUD', options.language), 'STT_SWITCHED_TO_CLOUD');
           void tryCloudRecording();
           return;
         }
@@ -984,6 +1004,7 @@ export class SpeechOrchestrator implements SpeechService {
           return;
         }
         lastCode = result.code;
+        if (result.code === 'AUTOPLAY_BLOCKED') break;
       }
     }
 
@@ -991,7 +1012,9 @@ export class SpeechOrchestrator implements SpeechService {
     this.activeSpeakOptions = null;
 
     const finalCode: SpeechErrorCode =
-      options.language === 'te' && !hasMatchingVoice
+      lastCode === 'AUTOPLAY_BLOCKED'
+        ? 'AUTOPLAY_BLOCKED'
+        : options.language === 'te' && !hasMatchingVoice
         ? 'NO_TELUGU_VOICE'
         : !browserSupported && !cloudAllowed
         ? 'TTS_UNSUPPORTED'
@@ -1060,8 +1083,9 @@ export class SpeechOrchestrator implements SpeechService {
         audioUrl = data.audio_base64;
         this.audioCache.set(language, normalizedText, audioUrl);
       } catch (err: any) {
-        if (isCloudUnconfiguredError(err)) {
-          this.cloudTtsCooldownUntil = Date.now() + CLOUD_COOLDOWN_MS;
+        const cooldown = computeCloudCooldownMs(err);
+        if (cooldown > 0) {
+          this.cloudTtsCooldownUntil = Date.now() + cooldown;
         }
         return { ok: false, code: 'CLOUD_TTS_UNAVAILABLE' };
       }
@@ -1102,9 +1126,11 @@ export class SpeechOrchestrator implements SpeechService {
           }
           onStart();
         })
-        .catch(() => {
+        .catch((err: any) => {
           if (this.currentAudio === audio) this.currentAudio = null;
-          finish({ ok: false, code: 'CLOUD_TTS_UNAVAILABLE' });
+          const code: SpeechErrorCode =
+            err?.name === 'NotAllowedError' ? 'AUTOPLAY_BLOCKED' : 'CLOUD_TTS_UNAVAILABLE';
+          finish({ ok: false, code });
         });
     });
   }

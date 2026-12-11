@@ -3,6 +3,14 @@ import {
   anemiaMuktBharatDoc,
   anemiaMuktBharatTeluguPassage,
 } from './knowledge/anemiaMuktBharat.ts';
+import {
+  heatwaveDoc,
+  heatwaveTeluguPassage,
+} from './knowledge/heatwave.ts';
+import {
+  maternalSchemesDoc,
+  maternalSchemesTeluguPassage,
+} from './knowledge/maternalSchemes.ts';
 
 export interface EmergencyContact {
   name: string;
@@ -550,6 +558,8 @@ export const REVIEWED_DOCUMENTS: DocumentSource[] = [
     ],
   },
   anemiaMuktBharatDoc,
+  heatwaveDoc,
+  maternalSchemesDoc,
 ];
 
 export interface TeluguApprovedPassage {
@@ -617,4 +627,6 @@ export const TELUGU_APPROVED_PASSAGES: TeluguApprovedPassage[] = [
       'సాధారణ రక్తపోటు సుమారు 120/80 mmHg ఉంటుంది; 140/90 mmHg లేదా అంతకంటే ఎక్కువ ఉంటే వైద్యుల పర్యవేక్షణలో చికిత్స మరియు ఉప్పు నియంత్రణ అవసరం.',
   },
   anemiaMuktBharatTeluguPassage,
+  heatwaveTeluguPassage,
+  maternalSchemesTeluguPassage,
 ];

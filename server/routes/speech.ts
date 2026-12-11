@@ -9,6 +9,17 @@ import { aiSpeechClient } from '../services/llm.ts';
 
 export const speechRouter = Router();
 
+const SPEECH_UPSTREAM_TIMEOUT_MS = 8000;
+
+// GET /api/speech/status — lightweight capability check for client fallback logic
+speechRouter.get('/speech/status', (_req: Request, res: Response) => {
+  res.json({
+    cloud_configured: Boolean(aiSpeechClient),
+    timeout_ms: SPEECH_UPSTREAM_TIMEOUT_MS,
+    max_text_chars: MAX_MESSAGE_LENGTH,
+  });
+});
+
 // POST /api/speech/transcribe & /api/speech/transcriptions (Real Gemini 3.5 Audio Transcription)
 const handleGeminiTranscribe = async (req: Request, res: Response) => {
   const { audio_base64, mime_type = 'audio/wav', language = 'en' } = req.body || {};
@@ -36,6 +47,7 @@ const handleGeminiTranscribe = async (req: Request, res: Response) => {
 
   if (!aiSpeechClient) {
     res.status(503).json({
+      code: 'NOT_CONFIGURED',
       error: 'GEMINI_API_KEY is not configured for server audio transcription. Use browser WebSpeech instead.',
     });
     return;
@@ -43,7 +55,7 @@ const handleGeminiTranscribe = async (req: Request, res: Response) => {
 
   const isTe = language === 'te';
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  const timeoutId = setTimeout(() => controller.abort(), SPEECH_UPSTREAM_TIMEOUT_MS);
   try {
     const response: any = await aiSpeechClient.models.generateContent({
       model: 'gemini-3.5-transcribe',
@@ -68,7 +80,10 @@ const handleGeminiTranscribe = async (req: Request, res: Response) => {
     });
     const transcript = String(response?.text || '').trim();
     if (!transcript) {
-      res.status(502).json({ error: 'Gemini transcription returned an empty transcript.' });
+      res.status(502).json({
+        code: 'EMPTY_OUTPUT',
+        error: 'Gemini transcription returned an empty transcript.',
+      });
       return;
     }
     res.json({
@@ -79,9 +94,13 @@ const handleGeminiTranscribe = async (req: Request, res: Response) => {
       transcript: transcript.slice(0, MAX_MESSAGE_LENGTH),
     });
   } catch (err: any) {
-    const msg = err?.name === 'AbortError' ? 'Gemini transcription timed out (8s)' : String(err?.message || err);
+    const isTimeout = err?.name === 'AbortError';
+    const msg = isTimeout ? 'Gemini transcription timed out (8s)' : String(err?.message || err);
     console.warn('[SpeechTranscribe] Gemini transcription failed:', msg);
-    res.status(503).json({ error: `Audio transcription failed: ${msg}` });
+    res.status(isTimeout ? 504 : 503).json({
+      code: isTimeout ? 'TIMEOUT' : 'UPSTREAM_ERROR',
+      error: `Audio transcription failed: ${msg}`,
+    });
   } finally {
     clearTimeout(timeoutId);
   }
@@ -106,6 +125,7 @@ speechRouter.post('/speech/synthesize', async (req: Request, res: Response) => {
 
   if (!aiSpeechClient) {
     res.status(503).json({
+      code: 'NOT_CONFIGURED',
       error: 'GEMINI_API_KEY is not configured for server TTS.',
       fallback: 'browser_speech_synthesis',
     });
@@ -114,7 +134,7 @@ speechRouter.post('/speech/synthesize', async (req: Request, res: Response) => {
 
   const isTe = language === 'te';
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  const timeoutId = setTimeout(() => controller.abort(), SPEECH_UPSTREAM_TIMEOUT_MS);
   try {
     const response: any = await aiSpeechClient.models.generateContent({
       model: 'gemini-3.8-flash-lite-tts',
@@ -149,6 +169,7 @@ speechRouter.post('/speech/synthesize', async (req: Request, res: Response) => {
     const returnedMimeType = String(inlineData?.mimeType || '').trim();
     if (!base64Audio || typeof base64Audio !== 'string') {
       res.status(502).json({
+        code: 'EMPTY_OUTPUT',
         error: 'Gemini TTS returned no audio data.',
         fallback: 'browser_speech_synthesis',
       });
@@ -181,9 +202,11 @@ speechRouter.post('/speech/synthesize', async (req: Request, res: Response) => {
       text_processed: cleanText,
     });
   } catch (err: any) {
-    const msg = err?.name === 'AbortError' ? 'Gemini TTS timed out (8s)' : String(err?.message || err);
+    const isTimeout = err?.name === 'AbortError';
+    const msg = isTimeout ? 'Gemini TTS timed out (8s)' : String(err?.message || err);
     console.warn('[SpeechTTS] Gemini TTS failed:', msg);
-    res.status(503).json({
+    res.status(isTimeout ? 504 : 503).json({
+      code: isTimeout ? 'TIMEOUT' : 'UPSTREAM_ERROR',
       error: `Gemini TTS failed: ${msg}`,
       fallback: 'browser_speech_synthesis',
     });

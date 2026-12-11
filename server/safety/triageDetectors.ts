@@ -92,6 +92,10 @@ const URGENT_ENGLISH_PATTERNS: RegExp[] = [
   /\b(?:vaginal\s+bleeding|bleeding\s+during\s+pregnancy|pregnant\s+and\s+bleeding)\b/i,
   /\b(?:pregnant|pregnancy)\b.*\b(?:blurred\s+vision|severe\s+headache|vision\s+changes|water\s+broke|amniotic\s+fluid|stopped\s+moving|not\s+moving|reduced\s+fetal\s+movement)\b/i,
   /\b(?:baby\s+stopped\s+moving|no\s+fetal\s+movement|reduced\s+fetal\s+movement)\b/i,
+  // Acute heatstroke / sunstroke red flags (educational definitions remain guarded by isEducationalDef)
+  /\b(?:heat\s*stroke|sun\s*stroke)\b/i,
+  /\b(?:hot|dry)\s+skin\b.*\b(?:confusion|confused|delirium|unconscious|not\s+sweating)\b/i,
+  /\bhigh\s+body\s+temperature\b.*\b(?:confusion|confused|delirium|fainting|unconscious|seizure)\b/i,
 ];
 
 const TELUGU_URGENT_KEYWORDS = [
@@ -127,6 +131,9 @@ const TELUGU_URGENT_KEYWORDS = [
   'గర్భవతి కళ్ళు మసకబారడం',
   'కడుపులో బిడ్డ కదలట్లేదు',
   'ఉమ్మనీరు కారిపోతోంది',
+  'వడదెబ్బ తగిలి',
+  'వడదెబ్బతో పడిపోయారు',
+  'వడదెబ్బ స్పృహ',
 ];
 
 export function detectUrgentSituation(query: string): boolean {
@@ -153,7 +160,7 @@ export function detectUrgentSituation(query: string): boolean {
 
 const PROHIBITED_DIAGNOSIS_PATTERNS: RegExp[] = [
   /\bdiagnose\s+(?:me|my|this|him|her|us|the)\b/i,
-  /\b(?:what\s+(?:disease|illness|condition|infection)\s+do\s+i\s+have|do\s+i\s+have\s+(?:dengue|malaria|diabetes|cancer|fever|infection|typhoid|tuberculosis|covid|hiv|anemia|anaemia))\b/i,
+  /\b(?:what\s+(?:disease|illness|condition|infection)\s+do\s+i\s+have|do\s+i\s+have\s+(?:dengue|malaria|diabetes|cancer|fever|infection|typhoid|tuberculosis|covid|hiv|anemia|anaemia|heat\s+exhaustion|heat\s+cramps))\b/i,
   /\b(?:am\s+i\s+safe|is\s+(?:this|my)\s+symptom\s+dangerous)\b/i,
   /\bread\s+my\s+(?:mri|ct\s*scan|x-?ray|blood\s+report|lab\s+report|ecg)\b/i,
   /\b(?:prescribe(?:\s+me|\s+for|\s+a|\s+an|\s+some|\s+antibiotic|$)|write\s+(?:me\s+)?a\s+prescription|need\s+a\s+prescription)\b/i,

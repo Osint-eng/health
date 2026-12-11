@@ -62,6 +62,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
     { id: 'maternal_care', labelEn: 'Maternal Care', labelTe: 'తల్లి సంరక్షణ' },
     { id: 'hypertension', labelEn: 'Hypertension', labelTe: 'రక్తపోటు' },
     { id: 'anemia_nutrition', labelEn: 'Anemia & Nutrition', labelTe: 'రక్తహీనత & పోషణ' },
+    { id: 'heatwave_illness', labelEn: 'Heatwave & Safety', labelTe: 'వడదెబ్బ & జాగ్రత్తలు' },
+    { id: 'scheme_maternal', labelEn: 'JSY & PMMVY', labelTe: 'మాతృత్వ పథకాలు' },
   ];
 
   return (

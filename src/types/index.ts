@@ -68,7 +68,9 @@ export type KnowledgeTopic =
   | 'diabetes'
   | 'maternal_care'
   | 'hypertension'
-  | 'anemia_nutrition';
+  | 'anemia_nutrition'
+  | 'heatwave_illness'
+  | 'scheme_maternal';
 
 export interface DocumentChunk {
   id: string;
