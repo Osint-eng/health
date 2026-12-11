@@ -57,6 +57,33 @@ export interface Translations {
   statusNeedsDoctor: string;
   statusUrgent: string;
   teluguNotice: string;
+  welcomeBrandName: string;
+  welcomeLangSwitcherAria: string;
+  welcomeLangEnLabel: string;
+  welcomeLangTeLabel: string;
+  welcomeLangEnAria: string;
+  welcomeLangTeAria: string;
+  welcomeBgAlt: string;
+  welcomeHeadline: string;
+  welcomeSubtitle: string;
+  welcomeSignUp: string;
+  welcomeLogIn: string;
+  welcomeContinueAsGuest: string;
+  welcomeSignUpAria: string;
+  welcomeLogInAria: string;
+  welcomeGuestAria: string;
+  welcomeFeaturesAria: string;
+  welcomeFeature1Title: string;
+  welcomeFeature1Desc: string;
+  welcomeFeature2Title: string;
+  welcomeFeature2Desc: string;
+  welcomeFeature3Title: string;
+  welcomeFeature3Desc: string;
+  welcomeFooterPrefix: string;
+  welcomeFooterOr: string;
+  welcomeFooterSuffix: string;
+  welcomeCall108Aria: string;
+  welcomeCall112Aria: string;
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -117,6 +144,33 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     statusNeedsDoctor: 'This question needs a healthcare professional',
     statusUrgent: 'Possible urgent situation — seek immediate help',
     teluguNotice: 'Telugu language voice model enabled for tested official passages.',
+    welcomeBrandName: 'Arogya Voice',
+    welcomeLangSwitcherAria: 'Choose language',
+    welcomeLangEnLabel: 'EN',
+    welcomeLangTeLabel: 'తెలుగు',
+    welcomeLangEnAria: 'Switch language to English',
+    welcomeLangTeAria: 'Switch language to Telugu',
+    welcomeBgAlt: 'Healthcare professional in a calm clinical setting',
+    welcomeHeadline: 'Health answers you can trust',
+    welcomeSubtitle: 'Ask by voice, in your own language. Answers only from approved WHO and NHA sources.',
+    welcomeSignUp: 'Sign up',
+    welcomeLogIn: 'Log in',
+    welcomeContinueAsGuest: 'Continue as guest',
+    welcomeSignUpAria: 'Sign up and create a profile',
+    welcomeLogInAria: 'Log in to an existing profile',
+    welcomeGuestAria: 'Continue as guest without signing in',
+    welcomeFeaturesAria: 'Key features of Arogya Voice',
+    welcomeFeature1Title: 'Ask by voice',
+    welcomeFeature1Desc: 'Speak in English or Telugu and hear the answer',
+    welcomeFeature2Title: 'Only trusted sources',
+    welcomeFeature2Desc: 'Every answer cites WHO, PAHO or NHA',
+    welcomeFeature3Title: 'Understand health schemes',
+    welcomeFeature3Desc: 'Ayushman Bharat PM-JAY and ABHA explained simply',
+    welcomeFooterPrefix: 'Health education only. Not a doctor. In an emergency call ',
+    welcomeFooterOr: ' or ',
+    welcomeFooterSuffix: '.',
+    welcomeCall108Aria: 'Call emergency ambulance service 108',
+    welcomeCall112Aria: 'Call national emergency helpline 112',
   },
   te: {
     appName: 'ఆరోగ్య వాయిస్ (Arogya Voice)',
@@ -175,5 +229,32 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     statusNeedsDoctor: 'ఈ ప్రశ్నకు వైద్య నిపుణుడి సంప్రదింపు అవసరం',
     statusUrgent: 'అత్యవసర పరిస్థితి కావచ్చు — వెంటనే సహాయం పొందండి',
     teluguNotice: 'తెలుగు భాషా వాయిస్ మోడల్ ప్రారంభించబడింది.',
+    welcomeBrandName: 'Arogya Voice',
+    welcomeLangSwitcherAria: 'భాషను ఎంచుకోండి',
+    welcomeLangEnLabel: 'EN',
+    welcomeLangTeLabel: 'తెలుగు',
+    welcomeLangEnAria: 'భాషను ఇంగ్లీష్‌కు మార్చండి',
+    welcomeLangTeAria: 'భాషను తెలుగుకు మార్చండి',
+    welcomeBgAlt: 'ప్రశాంతమైన క్లినికల్ వాతావరణంలో ఆరోగ్య నిపుణులు',
+    welcomeHeadline: 'నమ్మదగిన ఆరోగ్య సమాచారం',
+    welcomeSubtitle: 'మీ భాషలో, మాట్లాడి అడగండి. WHO, NHA ఆమోదించిన మూలాల నుండి మాత్రమే సమాధానాలు.',
+    welcomeSignUp: 'సైన్ అప్',
+    welcomeLogIn: 'లాగిన్',
+    welcomeContinueAsGuest: 'అతిథిగా కొనసాగండి',
+    welcomeSignUpAria: 'సైన్ అప్ చేసి ప్రొఫైల్ సృష్టించండి',
+    welcomeLogInAria: 'ఇప్పటికే ఉన్న ప్రొఫైల్‌లోకి లాగిన్ అవ్వండి',
+    welcomeGuestAria: 'సైన్ ఇన్ చేయకుండా అతిథిగా కొనసాగండి',
+    welcomeFeaturesAria: 'ఆరోగ్య వాయిస్ ముఖ్య ఫీచర్లు',
+    welcomeFeature1Title: 'మాట్లాడి అడగండి',
+    welcomeFeature1Desc: 'ఇంగ్లీష్ లేదా తెలుగులో మాట్లాడండి, సమాధానం వినండి',
+    welcomeFeature2Title: 'నమ్మదగిన మూలాలు మాత్రమే',
+    welcomeFeature2Desc: 'ప్రతి సమాధానానికి WHO, PAHO, NHA ఆధారం',
+    welcomeFeature3Title: 'ఆరోగ్య పథకాలు తెలుసుకోండి',
+    welcomeFeature3Desc: 'ఆయుష్మాన్ భారత్ PM-JAY, ABHA సులభంగా',
+    welcomeFooterPrefix: 'ఇది ఆరోగ్య విద్య మాత్రమే. వైద్యుడికి ప్రత్యామ్నాయం కాదు. అత్యవసరమైతే ',
+    welcomeFooterOr: ' లేదా ',
+    welcomeFooterSuffix: ' కు కాల్ చేయండి.',
+    welcomeCall108Aria: 'అత్యవసర అంబులెన్స్ సేవ 108 కు కాల్ చేయండి',
+    welcomeCall112Aria: 'జాతీయ అత్యవసర హెల్ప్‌లైన్ 112 కు కాల్ చేయండి',
   }
 };

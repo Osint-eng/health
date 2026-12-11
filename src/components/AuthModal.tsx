@@ -17,6 +17,7 @@ import { DEMO_PERSONAS } from '../data/demoPersonas';
 interface AuthModalProps {
   language: Language;
   currentUser: UserProfile;
+  initialTab?: 'personas' | 'profile';
   onClose: () => void;
   onSelectPersona: (persona: UserProfile) => void;
   onResetDemoData?: () => void;
@@ -27,14 +28,29 @@ const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'Unknown
 export const AuthModal: React.FC<AuthModalProps> = ({
   language,
   currentUser,
+  initialTab = 'personas',
   onClose,
   onSelectPersona,
   onResetDemoData,
 }) => {
-  const [activeTab, setActiveTab] = useState<'personas' | 'profile'>('personas');
+  const [activeTab, setActiveTab] = useState<'personas' | 'profile'>(initialTab);
   const [resetting, setResetting] = useState(false);
   const [resetMessage, setResetMessage] = useState('');
   const isTe = language === 'te';
+
+  React.useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   // Local sign-in & Emergency Medical ID form state
   const [name, setName] = useState(
@@ -140,7 +156,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+    >
       <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-200 relative max-h-[92vh] overflow-y-auto">
         <button
           onClick={onClose}
@@ -155,7 +176,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200/80 flex items-center justify-center text-teal-800 mx-auto mb-2 shadow-xs">
             <UserCheck className="w-6 h-6 text-teal-700" />
           </div>
-          <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
+          <h3 id="auth-modal-title" className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
             {isTe
               ? 'ఐచ్ఛిక ప్రొఫైల్ & అత్యవసర వైద్య ఐడి'
               : 'Optional Profile & Emergency Medical ID'}

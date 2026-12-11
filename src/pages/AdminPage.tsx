@@ -31,9 +31,16 @@ import { api } from '../services/api';
 interface AdminPageProps {
   language: Language;
   onResetDemoData?: () => void;
+  onAdminAuthChange?: (authenticated: boolean) => void;
+  onBackToApp?: () => void;
 }
 
-export const AdminPage: React.FC<AdminPageProps> = ({ language, onResetDemoData }) => {
+export const AdminPage: React.FC<AdminPageProps> = ({
+  language,
+  onResetDemoData,
+  onAdminAuthChange,
+  onBackToApp,
+}) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'ingestion' | 'reviews'>('overview');
   const [metrics, setMetrics] = useState<any>(null);
   const [reviews, setReviews] = useState<FeedbackReport[]>([]);
@@ -43,6 +50,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ language, onResetDemoData 
   const [authChecked, setAuthChecked] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [bootstrapRequired, setBootstrapRequired] = useState(false);
+  const [configuredViaEnv, setConfiguredViaEnv] = useState(false);
   const [adminTokenInput, setAdminTokenInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -91,6 +99,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ language, onResetDemoData 
       const status = await api.getAdminAuthStatus();
       setIsAuthenticated(status.authenticated);
       setBootstrapRequired(status.bootstrap_required);
+      setConfiguredViaEnv(status.configured_via_env);
+      onAdminAuthChange?.(status.authenticated);
       setAuthChecked(true);
       if (status.authenticated) {
         await loadData();
@@ -122,6 +132,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ language, onResetDemoData 
       setAdminTokenInput('');
       setIsAuthenticated(true);
       setBootstrapRequired(false);
+      onAdminAuthChange?.(true);
       await loadData();
     } catch (err: any) {
       setAuthError(err?.message || 'Authentication failed.');
@@ -133,6 +144,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ language, onResetDemoData 
   const handleAdminLogout = () => {
     api.logoutAdmin();
     setIsAuthenticated(false);
+    onAdminAuthChange?.(false);
     setMetrics(null);
     setReviews([]);
   };
@@ -148,6 +160,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ language, onResetDemoData 
       if (e?.status === 401 || e?.message === 'ADMIN_AUTH_REQUIRED') {
         api.logoutAdmin();
         setIsAuthenticated(false);
+        onAdminAuthChange?.(false);
       } else {
         console.error(e);
       }
@@ -221,12 +234,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({ language, onResetDemoData 
               {bootstrapRequired ? <KeyRound className="w-6 h-6" /> : <Lock className="w-6 h-6" />}
             </div>
             <h1 className="text-xl font-extrabold text-slate-900">
-              {bootstrapRequired ? 'Set Initial Admin Passcode' : 'Admin Authentication Required'}
+              {bootstrapRequired ? 'Set Initial Admin Passcode' : 'Operator & Admin Access Only'}
             </h1>
             <p className="text-xs text-slate-600 leading-relaxed">
               {bootstrapRequired
-                ? 'No ADMIN_TOKEN secret is configured in this environment yet. Claim this preview workspace by setting an admin passcode (8+ characters), or set ADMIN_TOKEN in environment secrets.'
-                : 'Enter the server ADMIN_TOKEN (or claimed admin passcode) to manage documents, review queues, tool configuration, and demo resets.'}
+                ? 'No ADMIN_TOKEN secret is configured in environment variables yet. Set a 12+ character admin passcode to unlock document governance, review queues, and demo resets.'
+                : configuredViaEnv
+                ? 'This portal is protected by the server ADMIN_TOKEN environment secret. Patients and everyday visitors do not need an admin token to use Arogya Voice.'
+                : 'Enter the claimed admin passcode (or set ADMIN_TOKEN in environment secrets) to manage documents, review queues, benchmarks, and demo resets.'}
             </p>
           </div>
 
@@ -239,22 +254,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({ language, onResetDemoData 
           <form onSubmit={handleAdminAuthSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                {bootstrapRequired ? 'Choose Admin Passcode (min 8 characters) *' : 'ADMIN_TOKEN *'}
+                {bootstrapRequired ? 'Choose Admin Passcode (min 12 characters) *' : 'ADMIN_TOKEN *'}
               </label>
               <input
                 type="password"
                 required
-                minLength={bootstrapRequired ? 8 : 1}
+                minLength={bootstrapRequired ? 12 : 1}
                 value={adminTokenInput}
                 onChange={(e) => setAdminTokenInput(e.target.value)}
-                placeholder={bootstrapRequired ? 'Enter 8+ character passcode' : 'Enter ADMIN_TOKEN secret'}
+                placeholder={bootstrapRequired ? 'Enter 12+ character passcode' : 'Enter ADMIN_TOKEN secret'}
                 className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/30"
               />
             </div>
             <button
               type="submit"
               disabled={authSubmitting}
-              className="w-full py-2.5 bg-teal-800 hover:bg-teal-900 disabled:bg-slate-300 text-white rounded-xl text-xs font-bold transition-colors shadow-xs"
+              className="w-full min-h-[42px] py-2.5 bg-teal-800 hover:bg-teal-900 disabled:bg-slate-300 text-white rounded-xl text-xs font-bold transition-colors shadow-xs"
             >
               {authSubmitting
                 ? 'Verifying...'
@@ -263,6 +278,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({ language, onResetDemoData 
                 : 'Unlock Admin Portal'}
             </button>
           </form>
+
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5 text-xs text-slate-600 leading-relaxed">
+            <div className="font-bold text-slate-800">How to keep your admin login stable</div>
+            <p>
+              Set <code className="font-mono text-slate-800">ADMIN_TOKEN</code> (12+ chars) and{' '}
+              <code className="font-mono text-slate-800">SESSION_SECRET</code> in your environment secrets so your
+              admin token never changes and sessions survive server restarts.
+            </p>
+          </div>
+
+          {onBackToApp && (
+            <button
+              type="button"
+              onClick={onBackToApp}
+              className="w-full min-h-[40px] py-2 text-xs font-semibold text-slate-600 hover:text-teal-900 hover:bg-slate-50 rounded-xl transition-colors"
+            >
+              ← Back to Home (No admin token needed for health Q&A)
+            </button>
+          )}
         </div>
       </div>
     );

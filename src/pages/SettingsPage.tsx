@@ -68,36 +68,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
       </div>
 
-      {/* Honest Processing Mode Callout */}
-      <div className="p-5 bg-gradient-to-br from-slate-900 to-teal-950 text-white rounded-3xl shadow-sm space-y-3">
-        <div className="flex items-center space-x-2 text-teal-300 text-xs font-bold uppercase tracking-wider">
-          <Server className="w-4 h-4" />
-          <span>{isTe ? 'పారదర్శక సిస్టమ్ స్థితి' : 'Transparent System Architecture'}</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
-          <div className="p-3 bg-white/10 rounded-2xl border border-white/10">
-            <div className="text-teal-200 text-[11px] mb-0.5">Processing Mode</div>
-            <div className="font-bold text-white text-sm">Cloud-Assisted (Server RAG)</div>
-            <div className="text-[10px] text-slate-300 mt-0.5">Approved Passages Index</div>
-          </div>
-          <div className="p-3 bg-white/10 rounded-2xl border border-white/10">
-            <div className="text-teal-200 text-[11px] mb-0.5">Audio Retention</div>
-            <div className="font-bold text-white text-sm">
-              {prefs.retain_audio ? 'Enabled (Consented)' : 'Off (Privacy Compliant)'}
-            </div>
-            <div className="text-[10px] text-slate-300 mt-0.5">Discarded after transcription</div>
-          </div>
-          <div className="p-3 bg-white/10 rounded-2xl border border-white/10">
-            <div className="text-teal-200 text-[11px] mb-0.5">Conversation History</div>
-            <div className="font-bold text-white text-sm">
-              {prefs.save_history ? 'Active (Browser)' : 'Off (Ephemeral)'}
-            </div>
-            <div className="text-[10px] text-slate-300 mt-0.5">User-controlled storage</div>
-          </div>
-        </div>
-      </div>
-
       {/* Language & Voice Settings */}
       <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs space-y-4">
         <h3 className="font-bold text-slate-900 text-sm flex items-center space-x-2">

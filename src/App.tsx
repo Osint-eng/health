@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Conversation, DocumentSource, Language, UserPreferences, UserProfile } from './types';
-import { DEFAULT_USER } from './data/demoPersonas';
+import { DEFAULT_USER, DEMO_PERSONAS } from './data/demoPersonas';
 import { api } from './services/api';
 import { AppHeader } from './components/AppHeader';
 import { EmergencyHelpBanner } from './components/EmergencyHelpBanner';
@@ -12,29 +12,58 @@ import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UrgentHelpPage } from './pages/UrgentHelpPage';
 import { AdminPage } from './pages/AdminPage';
+import { WelcomePage } from './pages/WelcomePage';
 import { OnboardingModal } from './components/OnboardingModal';
 import { AuthModal } from './components/AuthModal';
 
+const USER_PROFILE_KEY = 'arogya_user_profile';
+const GUEST_ENTERED_KEY = 'arogya_guest_entered';
+const LANGUAGE_STORAGE_KEY = 'arogya_language';
+
+function hasEnteredAppBefore(): boolean {
+  try {
+    return Boolean(
+      localStorage.getItem(USER_PROFILE_KEY) ||
+      localStorage.getItem(GUEST_ENTERED_KEY) === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getInitialLanguage(): Language {
+  try {
+    const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (saved === 'en' || saved === 'te') return saved;
+  } catch {}
+  return 'en';
+}
+
 export default function App() {
+  const [showWelcome, setShowWelcome] = useState<boolean>(() => !hasEnteredAppBefore());
   const [currentTab, setCurrentTab] = useState<NavTab>('home');
-  const [language, setLanguage] = useState<Language>('en');
+  const [language, setLanguage] = useState<Language>(() => getInitialLanguage());
   const [currentUser, setCurrentUser] = useState<UserProfile>(() => {
     try {
-      const saved = localStorage.getItem('arogya_user_profile');
-      return saved ? JSON.parse(saved) : DEFAULT_USER;
+      const saved = localStorage.getItem(USER_PROFILE_KEY);
+      if (saved) return JSON.parse(saved);
+      if (localStorage.getItem(GUEST_ENTERED_KEY) === 'true') {
+        return DEMO_PERSONAS.find((p) => p.id === 'user_guest') || DEFAULT_USER;
+      }
+      return DEMO_PERSONAS.find((p) => p.id === 'user_guest') || DEFAULT_USER;
     } catch {
       return DEFAULT_USER;
     }
   });
 
-  const [preferences, setPreferences] = useState<UserPreferences>({
-    language: 'en',
+  const [preferences, setPreferences] = useState<UserPreferences>(() => ({
+    language: getInitialLanguage(),
     playback_speed: 1.0,
     text_size: 'normal',
     save_history: true,
     retain_audio: false,
     contribute_recordings: false,
-  });
+  }));
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentConversation, setCurrentConversation] = useState<Conversation | null>(null);
@@ -46,11 +75,34 @@ export default function App() {
   // Modal triggers
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authInitialTab, setAuthInitialTab] = useState<'personas' | 'profile'>('personas');
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => api.hasAdminToken());
 
   // Initialize app state without blocking Guest entry
   useEffect(() => {
     loadInitialData();
   }, []);
+
+  // Keep document lang attribute synced with selected language
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  // Sync /welcome route based on entry state (skip /welcome if already logged in or entered as guest)
+  useEffect(() => {
+    const syncRoute = () => {
+      if (showWelcome) {
+        if (window.location.pathname !== '/welcome') {
+          window.history.replaceState(null, '', '/welcome');
+        }
+      } else if (window.location.pathname === '/welcome') {
+        window.history.replaceState(null, '', '/');
+      }
+    };
+    syncRoute();
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, [showWelcome]);
 
   // Apply user medical readability text size preference to root rem scale
   useEffect(() => {
@@ -67,8 +119,14 @@ export default function App() {
     try {
       const me = await api.getMe();
       if (me.preferences) {
-        setPreferences(me.preferences);
-        setLanguage(me.preferences.language);
+        let savedLang: Language | null = null;
+        try {
+          const raw = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+          if (raw === 'en' || raw === 'te') savedLang = raw;
+        } catch {}
+        const resolvedLang = savedLang || me.preferences.language;
+        setPreferences({ ...me.preferences, language: resolvedLang });
+        setLanguage(resolvedLang);
       }
       const convList = await api.getConversations();
       setConversations(convList);
@@ -80,6 +138,9 @@ export default function App() {
   const handleLanguageChange = (newLang: Language) => {
     setLanguage(newLang);
     setPreferences((prev) => ({ ...prev, language: newLang }));
+    try {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, newLang);
+    } catch {}
     api.updatePreferences({ language: newLang }).catch(console.error);
   };
 
@@ -134,9 +195,26 @@ export default function App() {
   const handleSelectPersona = (persona: UserProfile) => {
     setCurrentUser(persona);
     setLanguage(persona.preferred_language);
+    setPreferences((prev) => ({ ...prev, language: persona.preferred_language }));
     try {
-      localStorage.setItem('arogya_user_profile', JSON.stringify(persona));
+      localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(persona));
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, persona.preferred_language);
     } catch {}
+    if (showWelcome) {
+      setShowWelcome(false);
+      setCurrentTab('home');
+    }
+  };
+
+  const handleContinueAsGuest = () => {
+    const guestProfile = DEMO_PERSONAS.find((p) => p.id === 'user_guest') || DEFAULT_USER;
+    setCurrentUser({ ...guestProfile, preferred_language: language });
+    try {
+      localStorage.setItem(GUEST_ENTERED_KEY, 'true');
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    } catch {}
+    setShowWelcome(false);
+    setCurrentTab('home');
   };
 
   const handleResetDemoData = async () => {
@@ -171,6 +249,37 @@ export default function App() {
     }
   };
 
+  if (showWelcome) {
+    return (
+      <>
+        <WelcomePage
+          language={language}
+          onLanguageChange={handleLanguageChange}
+          onOpenSignUp={() => {
+            setAuthInitialTab('profile');
+            setShowAuthModal(true);
+          }}
+          onOpenLogIn={() => {
+            setAuthInitialTab('personas');
+            setShowAuthModal(true);
+          }}
+          onContinueAsGuest={handleContinueAsGuest}
+        />
+
+        {showAuthModal && (
+          <AuthModal
+            language={language}
+            currentUser={currentUser}
+            initialTab={authInitialTab}
+            onClose={() => setShowAuthModal(false)}
+            onSelectPersona={handleSelectPersona}
+            onResetDemoData={isAdminAuthenticated ? handleResetDemoData : undefined}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f8faf9] text-[#132a29] flex flex-col font-sans selection:bg-teal-700 selection:text-white">
       {/* 1. Persistent Top Emergency Banner */}
@@ -201,9 +310,12 @@ export default function App() {
             language={language}
             onLanguageChange={handleLanguageChange}
             onOpenUrgent={() => setCurrentTab('urgent')}
-            onOpenAuth={() => setShowAuthModal(true)}
+            onOpenAuth={() => {
+              setAuthInitialTab('personas');
+              setShowAuthModal(true);
+            }}
             currentUser={currentUser}
-            onResetDemoData={handleResetDemoData}
+            onResetDemoData={isAdminAuthenticated ? handleResetDemoData : undefined}
           />
 
           {/* Active Screen Routing */}
@@ -228,7 +340,10 @@ export default function App() {
                 userProfile={currentUser}
                 onLanguageChange={handleLanguageChange}
                 onNewConversation={() => handleNewConversation()}
-                onOpenAuth={() => setShowAuthModal(true)}
+                onOpenAuth={() => {
+                  setAuthInitialTab('personas');
+                  setShowAuthModal(true);
+                }}
                 onUpdateConversation={(updated) => {
                   setCurrentConversation(updated);
                   setConversations((prev) => {
@@ -266,10 +381,15 @@ export default function App() {
                 preferences={preferences}
                 onUpdatePreferences={(updates) => {
                   setPreferences((p) => ({ ...p, ...updates }));
-                  if (updates.language) setLanguage(updates.language);
+                  if (updates.language) {
+                    setLanguage(updates.language);
+                    try {
+                      localStorage.setItem(LANGUAGE_STORAGE_KEY, updates.language);
+                    } catch {}
+                  }
                 }}
                 onClearAllData={handleClearAllData}
-                onResetDemoData={handleResetDemoData}
+                onResetDemoData={isAdminAuthenticated ? handleResetDemoData : undefined}
               />
             )}
 
@@ -278,12 +398,20 @@ export default function App() {
                 language={language}
                 onBack={() => setCurrentTab('home')}
                 userProfile={currentUser}
-                onEditMedicalId={() => setShowAuthModal(true)}
+                onEditMedicalId={() => {
+                  setAuthInitialTab('profile');
+                  setShowAuthModal(true);
+                }}
               />
             )}
 
             {currentTab === 'admin' && (
-              <AdminPage language={language} onResetDemoData={handleResetDemoData} />
+              <AdminPage
+                language={language}
+                onResetDemoData={handleResetDemoData}
+                onAdminAuthChange={setIsAdminAuthenticated}
+                onBackToApp={() => setCurrentTab('home')}
+              />
             )}
           </div>
         </main>
@@ -310,9 +438,10 @@ export default function App() {
         <AuthModal
           language={language}
           currentUser={currentUser}
+          initialTab={authInitialTab}
           onClose={() => setShowAuthModal(false)}
           onSelectPersona={handleSelectPersona}
-          onResetDemoData={handleResetDemoData}
+          onResetDemoData={isAdminAuthenticated ? handleResetDemoData : undefined}
         />
       )}
     </div>
