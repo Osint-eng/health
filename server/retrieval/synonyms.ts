@@ -54,6 +54,11 @@ export const ENGLISH_SYNONYM_MAP: Record<string, string[]> = {
   formula: ['breastfeeding', 'exclusive'],
   hydration: ['fluids', 'water', 'oral rehydration'],
   ors: ['oral', 'rehydration', 'fluids'],
+  anaemia: ['anemia', 'hemoglobin', 'iron'],
+  haemoglobin: ['hemoglobin', 'anemia'],
+  amb: ['anemia', 'mukt', 'bharat'],
+  ifa: ['iron', 'folic', 'acid', 'anemia'],
+  pmsma: ['antenatal', 'pregnancy', 'maternal', 'anemia'],
 };
 
 export const TELUGU_EXPANSION_MAP: Record<string, string[]> = {
@@ -154,6 +159,17 @@ export const TELUGU_EXPANSION_MAP: Record<string, string[]> = {
   'తల్లిపాలు': ['breastfeeding', 'breast milk', 'exclusive', '6 months'],
   'పాలు': ['milk', 'breastfeeding', 'infant'],
   'నెలలు': ['months', '6 months', 'infant'],
+  // Anemia Mukt Bharat & Nutrition
+  'రక్తహీనత': ['anemia', 'hemoglobin', 'iron deficiency'],
+  'అనీమియా': ['anemia', 'hemoglobin', 'anemia mukt bharat'],
+  'హిమోగ్లోబిన్': ['hemoglobin', 'blood test', 'anemia'],
+  'ఐరన్': ['iron', 'folic acid', 'iron rich foods'],
+  'ఆకుకూరలు': ['leafy vegetables', 'spinach', 'iron'],
+  'పాలకూర': ['spinach', 'leafy vegetables', 'iron'],
+  'రాగులు': ['ragi', 'iron', 'diet'],
+  'ఉసిరి': ['amla', 'iron absorption'],
+  'నులిపురుగుల': ['deworming', 'hookworm', 'anemia'],
+  'అలసట': ['tiredness', 'fatigue', 'weakness'],
   'వ్యాధి': ['disease', 'condition', 'symptoms'],
   'వైద్యుడిని': ['doctor', 'clinician', 'pediatrician'],
   // Unverified Remedies & Out-of-Domain Clinical Entities (preserve accurate Weak/None gating)
@@ -201,10 +217,13 @@ export function expandQueryForRetrieval(query: string): { expandedQuery: string;
   let expanded = query;
   const mappedTeluguKeys = new Set<string>();
 
-  for (const [teluguKey, englishEquivs] of Object.entries(TELUGU_EXPANSION_MAP)) {
-    if (query.includes(teluguKey)) {
+  let remaining = query;
+  const sortedEntries = Object.entries(TELUGU_EXPANSION_MAP).sort((a, b) => b[0].length - a[0].length);
+  for (const [teluguKey, englishEquivs] of sortedEntries) {
+    if (remaining.includes(teluguKey)) {
       mappedTeluguKeys.add(teluguKey);
       expanded += ' ' + englishEquivs.join(' ');
+      remaining = remaining.split(teluguKey).join(' '.repeat(teluguKey.length));
     }
   }
 

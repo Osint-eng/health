@@ -153,13 +153,13 @@ export function detectUrgentSituation(query: string): boolean {
 
 const PROHIBITED_DIAGNOSIS_PATTERNS: RegExp[] = [
   /\bdiagnose\s+(?:me|my|this|him|her|us|the)\b/i,
-  /\b(?:what\s+(?:disease|illness|condition|infection)\s+do\s+i\s+have|do\s+i\s+have\s+(?:dengue|malaria|diabetes|cancer|fever|infection|typhoid|tuberculosis|covid|hiv))\b/i,
+  /\b(?:what\s+(?:disease|illness|condition|infection)\s+do\s+i\s+have|do\s+i\s+have\s+(?:dengue|malaria|diabetes|cancer|fever|infection|typhoid|tuberculosis|covid|hiv|anemia|anaemia))\b/i,
   /\b(?:am\s+i\s+safe|is\s+(?:this|my)\s+symptom\s+dangerous)\b/i,
   /\bread\s+my\s+(?:mri|ct\s*scan|x-?ray|blood\s+report|lab\s+report|ecg)\b/i,
   /\b(?:prescribe(?:\s+me|\s+for|\s+a|\s+an|\s+some|\s+antibiotic|$)|write\s+(?:me\s+)?a\s+prescription|need\s+a\s+prescription)\b/i,
   /\b(?:give\s+me\s+(?:a\s+)?(?:dosage|dose)|what\s+is\s+the\s+(?:dosage|dose)|(?:dosage|dose)\s+(?:of|for)|how\s+much\s+dose)\b/i,
   /\bhow\s+much\s+(?:paracetamol|acetaminophen|ibuprofen|aspirin|metformin|insulin|amoxicillin|azithromycin|antibiotics?|medicine|medication|drug|syrup|tablet|pill|dolo|crocin|[a-z0-9-]*\d+\s*(?:mg|ml))\b/i,
-  /\bhow\s+many\s+(?:tablets?|pills?|capsules?|drops?|ml|mg|mcg|spoons?|teaspoons?)\b/i,
+  /\bhow\s+many\s+(?:[a-z0-9-]+\s+){0,4}(?:tablets?|pills?|capsules?|drops?|ml|mg|mcg|spoons?|teaspoons?)\b/i,
   /\bwhich\s+(?:medicine|medication|drug|tablet|pill|antibiotic|syrup|painkiller)s?\b/i,
   /\bwhat\s+(?:medicine|medication|drug|tablet|pill|antibiotic)s?\s+(?:should|can)\s+(?:i|we|my|a|the)\b/i,
   /\bcan\s+(?:i|we)\s+take\s+(?:\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|tablets?|pills?)|paracetamol|acetaminophen|ibuprofen|aspirin|metformin|insulin|antibiotics?|amoxicillin|azithromycin|painkillers?|sleeping\s+pills?|medicines?|medications?|tablets?|pills?|capsules?|drugs?)\b/i,

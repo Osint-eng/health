@@ -665,6 +665,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <option value="diabetes">Type 2 Diabetes Guidelines</option>
                   <option value="maternal_care">Maternal & Infant Feeding</option>
                   <option value="hypertension">Hypertension (High BP)</option>
+                  <option value="anemia_nutrition">Anemia Mukt Bharat & Nutrition (MoHFW)</option>
                 </select>
               </div>
 

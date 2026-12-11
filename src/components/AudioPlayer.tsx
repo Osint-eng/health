@@ -1,8 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Play, Pause, Square, Volume2, FastForward, Sparkles, Loader2 } from 'lucide-react';
-import { speechSynthesizer } from '../services/speech';
+import React, { useState, useEffect } from 'react';
+import { Play, Pause, Square, Volume2, FastForward, Loader2, RotateCcw } from 'lucide-react';
+import { speechService } from '../services/speech';
 import { Language } from '../types';
-import { api } from '../services/api';
 
 interface AudioPlayerProps {
   textToSpeak: string;
@@ -25,92 +24,53 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [activeEngine, setActiveEngine] = useState<'browser' | 'gemini_tts'>(preferredEngine);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const speeds = [0.75, 1.0, 1.25];
   const isTe = language === 'te';
 
   useEffect(() => {
     return () => {
-      stopAllAudio();
+      speechService.stopSpeaking();
     };
   }, []);
 
   const stopAllAudio = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-    }
-    speechSynthesizer.stop();
+    speechService.stopSpeaking();
+    setIsLoadingAudio(false);
     setIsPlaying(false);
   };
 
-  const playGeminiTtsAudio = async (currentSpeed: number) => {
+  const startPlayback = (engine: 'browser' | 'gemini_tts', currentSpeed: number) => {
     setSpeechNotice(null);
-    setIsLoadingAudio(true);
-    try {
-      const data = await api.synthesizeSpeech(textToSpeak, language);
-
-      if (data && data.audio_base64) {
-        if (!audioRef.current) {
-          audioRef.current = new Audio(data.audio_base64);
-        } else {
-          audioRef.current.src = data.audio_base64;
-        }
-
-        audioRef.current.playbackRate = currentSpeed;
-        audioRef.current.onended = () => setIsPlaying(false);
-        audioRef.current.onerror = () => {
-          console.warn('Gemini TTS audio playback failed, falling back to browser SpeechSynthesis');
-          playBrowserSpeech(currentSpeed, 'Gemini TTS audio playback failed; using browser SpeechSynthesis.');
-        };
-
-        await audioRef.current.play();
-        setIsPlaying(true);
-        setActiveEngine('gemini_tts');
-      } else {
-        playBrowserSpeech(currentSpeed, 'Gemini TTS returned no audio; using browser SpeechSynthesis.');
-      }
-    } catch (err: any) {
-      console.warn('Gemini TTS unavailable, falling back to browser SpeechSynthesis:', err);
-      playBrowserSpeech(
-        currentSpeed,
-        isTe
-          ? 'Gemini TTS అందుబాటులో లేదు — బ్రౌజర్ వాయిస్ ఉపయోగించబడుతోంది.'
-          : `${err?.message || 'Gemini TTS unavailable'} — using browser SpeechSynthesis.`
-      );
-    } finally {
-      setIsLoadingAudio(false);
-    }
-  };
-
-  const playBrowserSpeech = (currentSpeed: number, fallbackNotice?: string) => {
-    setSpeechNotice(fallbackNotice || null);
-    setActiveEngine('browser');
-    setIsPlaying(true);
-    speechSynthesizer.speak(
-      textToSpeak,
+    void speechService.speak({
+      text: textToSpeak,
       language,
-      currentSpeed,
-      () => setIsPlaying(true),
-      () => setIsPlaying(false),
-      (err: any) => {
+      speed: currentSpeed,
+      preference: engine === 'gemini_tts' ? 'gemini_tts' : 'browser_native',
+      onLoading: () => {
+        setIsLoadingAudio(true);
+      },
+      onStart: (provider) => {
+        setIsLoadingAudio(false);
+        setIsPlaying(true);
+        setActiveEngine(provider === 'gemini' ? 'gemini_tts' : 'browser');
+      },
+      onEnd: () => {
+        setIsLoadingAudio(false);
         setIsPlaying(false);
-        if (err?.message) {
-          setSpeechNotice(err.message);
-        }
-      }
-    );
+      },
+      onError: (err) => {
+        setIsLoadingAudio(false);
+        setIsPlaying(false);
+        setSpeechNotice(err.message);
+      },
+    });
   };
 
   const handlePlayToggle = () => {
-    if (isPlaying) {
+    if (isPlaying || isLoadingAudio) {
       stopAllAudio();
     } else {
-      if (activeEngine === 'gemini_tts') {
-        playGeminiTtsAudio(speed);
-      } else {
-        playBrowserSpeech(speed);
-      }
+      startPlayback(activeEngine, speed);
     }
   };
 
@@ -124,12 +84,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setSpeed(newSpeed);
 
     if (isPlaying) {
-      if (activeEngine === 'gemini_tts' && audioRef.current) {
-        audioRef.current.playbackRate = newSpeed;
-      } else {
-        speechSynthesizer.stop();
-        playBrowserSpeech(newSpeed);
-      }
+      speechService.setPlaybackSpeed(newSpeed);
     }
   };
 
@@ -137,7 +92,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     const nextEngine = activeEngine === 'browser' ? 'gemini_tts' : 'browser';
     setActiveEngine(nextEngine);
     setSpeechNotice(null);
-    if (isPlaying) {
+    if (isPlaying || isLoadingAudio) {
       stopAllAudio();
     }
   };
@@ -147,9 +102,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       <div className="inline-flex flex-wrap items-center gap-1.5 bg-slate-100/90 border border-slate-200/80 rounded-xl px-2.5 py-1.5 shadow-xs">
         <button
           type="button"
-          disabled={isLoadingAudio}
           onClick={handlePlayToggle}
-          aria-label={isPlaying ? 'Pause spoken answer' : 'Listen to answer'}
+          aria-label={isPlaying ? 'Stop spoken answer' : 'Listen to answer'}
           className={`flex items-center space-x-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all shadow-xs ${
             isLoadingAudio
               ? 'bg-slate-300 text-slate-700 cursor-wait'
@@ -196,7 +150,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           <span>{speed}x</span>
         </button>
 
-        {/* Engine Switcher Pill */}
+        {/* Engine Switcher */}
         <button
           type="button"
           onClick={toggleEngine}
@@ -213,8 +167,16 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       </div>
 
       {speechNotice && (
-        <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 max-w-xs text-right">
-          {speechNotice}
+        <div className="inline-flex items-center gap-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 max-w-xs text-right">
+          <span>{speechNotice}</span>
+          <button
+            type="button"
+            onClick={() => startPlayback(activeEngine, speed)}
+            className="inline-flex items-center gap-0.5 font-semibold text-teal-800 hover:text-teal-950 shrink-0 underline"
+          >
+            <RotateCcw className="w-2.5 h-2.5" />
+            <span>{isTe ? 'మళ్లీ' : 'Retry'}</span>
+          </button>
         </div>
       )}
     </div>

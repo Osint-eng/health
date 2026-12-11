@@ -67,7 +67,8 @@ export type KnowledgeTopic =
   | 'scheme_pmjay'
   | 'diabetes'
   | 'maternal_care'
-  | 'hypertension';
+  | 'hypertension'
+  | 'anemia_nutrition';
 
 export interface DocumentChunk {
   id: string;

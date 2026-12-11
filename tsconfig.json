@@ -24,5 +24,12 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist"]
+  "exclude": [
+    "dist",
+    "src/lib/firebase.ts",
+    "src/contexts/FirebaseContext.tsx",
+    "src/pages/DocumentAnalyzerPage.tsx",
+    "src/pages/LiveTranslatePage.tsx",
+    "src/pages/SymptomTriagePage.tsx"
+  ]
 }

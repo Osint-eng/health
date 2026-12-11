@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Citation, Conversation, Language, Message, UserProfile } from '../types';
 import { api } from '../services/api';
-import { speechRecognizer, speechSynthesizer } from '../services/speech';
+import { speechService } from '../services/speech';
 import { AudioVisualizer } from '../components/AudioVisualizer';
 import { MicrophoneButton } from '../components/MicrophoneButton';
 import { TranscriptEditor } from '../components/TranscriptEditor';
@@ -119,70 +119,70 @@ export const AskPage: React.FC<AskPageProps> = ({
     }
   }, [autoRecord]);
 
-  // Voice Recording Management
+  // Clean up any active capture or playback on unmount
+  useEffect(() => {
+    return () => {
+      stopTimer();
+      speechService.stopListening();
+      speechService.stopSpeaking();
+    };
+  }, []);
+
+  // Voice Recording Management (Browser WebSpeech with automatic MediaRecorder -> Gemini STT fallback)
   const startVoiceRecording = () => {
     setErrorMessage('');
+    setSpeechNotice('');
     setAssistantState('requesting_mic');
     setTranscriptDraft('');
     setRecordingSeconds(0);
+    transcriptRef.current = '';
 
-    if (!speechRecognizer.isSupported()) {
-      setAssistantState('error');
-      setErrorMessage(
-        isTe
-          ? 'మీ బ్రౌజర్ స్పీచ్ రికగ్నిషన్‌కు మద్దతు ఇవ్వడం లేదు. దయచేసి టైప్ చేయండి.'
-          : 'Speech recognition is not supported in this browser. Please type your question.'
-      );
-      return;
-    }
-
-    try {
-      transcriptRef.current = '';
-      speechRecognizer.startListening(
-        language,
-        (text, isFinal) => {
-          transcriptRef.current = text;
-          setTranscriptDraft(text);
-          if (isFinal) {
-            stopVoiceRecording();
+    void speechService.listen({
+      language,
+      onStateChange: (state) => {
+        if (state === 'listening' || state === 'recording') {
+          setAssistantState('recording');
+          if (!timerRef.current) {
+            timerRef.current = setInterval(() => {
+              setRecordingSeconds((prev) => prev + 1);
+            }, 1000);
           }
-        },
-        (err) => {
+        } else if (state === 'transcribing') {
           stopTimer();
-          setAssistantState('error');
-          setErrorMessage(err);
-        },
-        () => {
-          stopTimer();
-          if (transcriptRef.current.trim()) {
-            setAssistantState('review_transcript');
-          } else {
-            setAssistantState('idle');
-          }
+          setAssistantState('transcribing');
         }
-      );
-
-      setAssistantState('recording');
-      timerRef.current = setInterval(() => {
-        setRecordingSeconds((prev) => prev + 1);
-      }, 1000);
-    } catch (e: any) {
-      setAssistantState('error');
-      setErrorMessage(e.message || 'Microphone access failed');
-    }
+      },
+      onInterim: (text) => {
+        transcriptRef.current = text;
+        setTranscriptDraft(text);
+      },
+      onFinal: (text) => {
+        stopTimer();
+        transcriptRef.current = text;
+        setTranscriptDraft(text);
+        setAssistantState(text.trim() ? 'review_transcript' : 'idle');
+      },
+      onNotice: (message) => {
+        setSpeechNotice(message);
+      },
+      onError: (err) => {
+        stopTimer();
+        setAssistantState('error');
+        setErrorMessage(err.message);
+      },
+    });
   };
 
   const stopVoiceRecording = () => {
-    speechRecognizer.stopListening();
     stopTimer();
-    setAssistantState('transcribing');
-    setTimeout(() => {
-      if (transcriptRef.current.trim()) {
-        setAssistantState('review_transcript');
-      } else {
-        setAssistantState('idle');
-      }
-    }, 350);
+    speechService.stopListening();
+    if (transcriptRef.current.trim()) {
+      setAssistantState('review_transcript');
+    } else if (assistantState === 'recording') {
+      setAssistantState('transcribing');
+    } else {
+      setAssistantState('idle');
+    }
   };
 
   const stopTimer = () => {
@@ -285,16 +285,14 @@ export const AskPage: React.FC<AskPageProps> = ({
       }
 
       setAssistantState('ready_speaking');
-      // Auto read answer aloud via TTS
+      // Auto read answer aloud via unified speech orchestrator (browser-first with Gemini TTS fallback)
       if (assistantMsg.spoken_text) {
-        speechSynthesizer.speak(
-          assistantMsg.spoken_text,
+        void speechService.speak({
+          text: assistantMsg.spoken_text,
           language,
-          1.0,
-          undefined,
-          undefined,
-          (err) => setSpeechNotice(err.message)
-        );
+          speed: 1.0,
+          onError: (err) => setSpeechNotice(err.message),
+        });
       }
 
       setTimeout(() => {
