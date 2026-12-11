@@ -8,23 +8,10 @@ import {
   ShieldAlert,
   Sliders,
   Sparkles,
-  ClipboardCheck,
-  Languages,
-  FileText,
 } from 'lucide-react';
 import { Language } from '../types';
 
-export type NavTab =
-  | 'home'
-  | 'triage'
-  | 'ask'
-  | 'translate'
-  | 'docs'
-  | 'library'
-  | 'history'
-  | 'settings'
-  | 'admin'
-  | 'urgent';
+export type NavTab = 'home' | 'ask' | 'library' | 'history' | 'settings' | 'admin' | 'urgent';
 
 interface NavigationProps {
   currentTab: NavTab;
@@ -40,14 +27,11 @@ export const Navigation: React.FC<NavigationProps> = ({
   const isTe = language === 'te';
 
   const navItems = [
-    { id: 'home', labelEn: 'Home', labelTe: 'హోమ్', mobileEn: 'Home', mobileTe: 'హోమ్', icon: Home },
-    { id: 'triage', labelEn: 'Symptom Triage', labelTe: 'లక్షణాల ట్రయాజ్', mobileEn: 'Triage', mobileTe: 'ట్రయాజ్', icon: ClipboardCheck },
-    { id: 'ask', labelEn: 'Ask Arogya', labelTe: 'ప్రశ్నించండి', mobileEn: 'Ask', mobileTe: 'ప్రశ్న', icon: Mic, highlight: true },
-    { id: 'translate', labelEn: 'Live Translate', labelTe: 'లైవ్ అనువాదం', mobileEn: 'Translate', mobileTe: 'అనువాదం', icon: Languages },
-    { id: 'docs', labelEn: 'Analyze Files', labelTe: 'ఫైల్ విశ్లేషణ', mobileEn: 'Docs', mobileTe: 'ఫైల్స్', icon: FileText },
-    { id: 'library', labelEn: 'Health Library', labelTe: 'లైబ్రరీ', mobileEn: 'Library', mobileTe: 'లైబ్రరీ', icon: BookOpen },
-    { id: 'history', labelEn: 'Saved History', labelTe: 'భద్రపరిచినవి', mobileEn: 'Saved', mobileTe: 'భద్రత', icon: Bookmark },
-    { id: 'settings', labelEn: 'Settings', labelTe: 'సెట్టింగ్‌లు', mobileEn: 'Settings', mobileTe: 'సెట్టింగ్స్', icon: Settings },
+    { id: 'home', labelEn: 'Home', labelTe: 'హోమ్', icon: Home },
+    { id: 'ask', labelEn: 'Ask Arogya', labelTe: 'ప్రశ్నించండి', icon: Mic, highlight: true },
+    { id: 'library', labelEn: 'Health Library', labelTe: 'లైబ్రరీ', icon: BookOpen },
+    { id: 'history', labelEn: 'Saved History', labelTe: 'భద్రపరిచినవి', icon: Bookmark },
+    { id: 'settings', labelEn: 'Settings', labelTe: 'సెట్టింగ్‌లు', icon: Settings },
   ];
 
   return (
@@ -131,9 +115,9 @@ export const Navigation: React.FC<NavigationProps> = ({
       </aside>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 py-1 shadow-lg select-none overflow-x-auto">
-        <div className="flex items-center justify-between min-w-max mx-auto gap-1 px-1">
-          {navItems.map((item) => {
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1 shadow-lg select-none">
+        <div className="flex items-center justify-around max-w-lg mx-auto">
+          {navItems.slice(0, 4).map((item) => {
             const Icon = item.icon;
             const active = currentTab === item.id;
             return (
@@ -141,7 +125,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id as NavTab)}
-                className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all min-w-[54px] shrink-0 ${
+                className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all ${
                   active ? 'text-teal-800' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
@@ -150,14 +134,30 @@ export const Navigation: React.FC<NavigationProps> = ({
                     active ? 'bg-teal-100/70' : ''
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-5 h-5" />
                 </div>
-                <span className="text-[10px] font-semibold mt-0.5 truncate max-w-[60px]">
-                  {isTe ? item.mobileTe : item.mobileEn}
+                <span className="text-[11px] font-semibold mt-0.5 truncate max-w-[70px]">
+                  {isTe ? item.labelTe : item.labelEn}
                 </span>
               </button>
             );
           })}
+
+          {/* Mobile Settings tab */}
+          <button
+            type="button"
+            onClick={() => onSelectTab('settings')}
+            className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all ${
+              currentTab === 'settings' ? 'text-teal-800' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <div className={`p-1 rounded-lg ${currentTab === 'settings' ? 'bg-teal-100/70' : ''}`}>
+              <Settings className="w-5 h-5" />
+            </div>
+            <span className="text-[11px] font-semibold mt-0.5 truncate">
+              {isTe ? 'సెట్టింగ్స్' : 'Settings'}
+            </span>
+          </button>
         </div>
       </nav>
     </>

@@ -10,9 +10,6 @@ import {
   CreditCard,
   PhoneCall,
   Clock,
-  ClipboardCheck,
-  Languages,
-  FileText,
 } from 'lucide-react';
 import { Conversation, Language } from '../types';
 import { TRANSLATIONS } from '../locales/translations';
@@ -27,9 +24,6 @@ interface HomePageProps {
   onOpenConversation: (conv: Conversation) => void;
   onOpenUrgent: () => void;
   onOpenLibrary: () => void;
-  onOpenTriage?: () => void;
-  onOpenTranslate?: () => void;
-  onOpenDocs?: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -41,9 +35,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenConversation,
   onOpenUrgent,
   onOpenLibrary,
-  onOpenTriage,
-  onOpenTranslate,
-  onOpenDocs,
 }) => {
   const t = TRANSLATIONS[language];
   const isTe = language === 'te';
@@ -125,20 +116,15 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <div className="max-w-md mx-auto rounded-2xl overflow-hidden border border-teal-100/90 shadow-xs bg-slate-50">
           <img
-            src="/images/arogya-voice-hero.jpg"
+            src={heroIllustration}
             alt="Arogya Voice calm medical waveform and heart emblem illustration"
-            onError={(e) => {
-              const img = e.currentTarget;
-              if (img.dataset.fallbackApplied) return;
-              img.dataset.fallbackApplied = 'true';
-              img.src = heroIllustration;
-            }}
+            referrerPolicy="no-referrer"
             className="w-full aspect-video object-cover block"
           />
         </div>
 
         {/* Single Effortless Guest-First Entry Actions */}
-        <div className="pt-1 flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-3">
+        <div className="pt-1 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button
             type="button"
             onClick={onStartText}
@@ -159,19 +145,6 @@ export const HomePage: React.FC<HomePageProps> = ({
             <Mic className="w-4 h-4 text-teal-700" />
             <span className={isTe ? 'font-telugu' : ''}>{t.askByVoice}</span>
           </button>
-
-          {onOpenTriage && (
-            <button
-              type="button"
-              onClick={onOpenTriage}
-              className="w-full sm:w-auto px-6 py-3.5 bg-white hover:bg-teal-50/70 text-teal-900 border border-teal-200 hover:border-teal-400 rounded-2xl text-sm sm:text-base font-semibold flex items-center justify-center space-x-2 transition-colors"
-            >
-              <ClipboardCheck className="w-4 h-4 text-teal-700" />
-              <span className={isTe ? 'font-telugu' : ''}>
-                {isTe ? 'లక్షణాల ట్రయాజ్ గైడ్' : 'Symptom Triage Guide'}
-              </span>
-            </button>
-          )}
         </div>
 
         <div className="pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -181,32 +154,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           <span className="text-slate-300">•</span>
           <span>{isTe ? 'ప్రతి సమాధానానికి ఆధారం & పరిమితులు' : 'Pre-Answer Evidence Validation'}</span>
         </div>
-
-        {/* AI Studio Workspaces Quick Strip */}
-        {(onOpenTranslate || onOpenDocs) && (
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center gap-2.5">
-            {onOpenTranslate && (
-              <button
-                type="button"
-                onClick={onOpenTranslate}
-                className="px-4 py-2 rounded-xl bg-slate-50 hover:bg-teal-50 border border-slate-200 hover:border-teal-300 text-xs font-bold text-slate-800 hover:text-teal-900 flex items-center space-x-1.5 transition-colors"
-              >
-                <Languages className="w-3.5 h-3.5 text-teal-700" />
-                <span>{isTe ? 'లైవ్ అనువాదం' : 'Live Translate'}</span>
-              </button>
-            )}
-            {onOpenDocs && (
-              <button
-                type="button"
-                onClick={onOpenDocs}
-                className="px-4 py-2 rounded-xl bg-slate-50 hover:bg-teal-50 border border-slate-200 hover:border-teal-300 text-xs font-bold text-slate-800 hover:text-teal-900 flex items-center space-x-1.5 transition-colors"
-              >
-                <FileText className="w-3.5 h-3.5 text-teal-700" />
-                <span>{isTe ? 'ఫైల్ & పత్ర విశ్లేషణ' : 'Analyze Docs & Files'}</span>
-              </button>
-            )}
-          </div>
-        )}
       </section>
 
       {/* 2. Four Core Pillars (Clear Module Row) */}

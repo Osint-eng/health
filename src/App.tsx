@@ -12,12 +12,8 @@ import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UrgentHelpPage } from './pages/UrgentHelpPage';
 import { AdminPage } from './pages/AdminPage';
-import { SymptomTriagePage, TriageQuickLaunchRequest } from './pages/SymptomTriagePage';
-import { LiveTranslatePage } from './pages/LiveTranslatePage';
-import { DocumentAnalyzerPage } from './pages/DocumentAnalyzerPage';
 import { OnboardingModal } from './components/OnboardingModal';
 import { AuthModal } from './components/AuthModal';
-import { useFirebase } from './contexts/FirebaseContext';
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('home');
@@ -47,41 +43,14 @@ export default function App() {
   const [initialAskQuery, setInitialAskQuery] = useState('');
   const [autoRecordVoice, setAutoRecordVoice] = useState(false);
 
-  // Modal & quick-triage triggers
+  // Modal triggers
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [triageQuickRequest, setTriageQuickRequest] = useState<TriageQuickLaunchRequest | null>(null);
-
-  const { firebaseUser, cloudProfile } = useFirebase();
 
   // Initialize app state without blocking Guest entry
   useEffect(() => {
     loadInitialData();
   }, []);
-
-  // Hydrate Emergency Medical ID and Google profile when Firebase cloud profile loads
-  useEffect(() => {
-    if (!firebaseUser) return;
-    setCurrentUser((prev) => ({
-      ...prev,
-      id: firebaseUser.uid,
-      name: cloudProfile?.displayName || firebaseUser.displayName || prev.name,
-      email: firebaseUser.email || prev.email,
-      badge: 'Google Verified',
-      organization: 'Firebase Cloud Sync',
-      avatar_color: 'bg-teal-700',
-      medical_id: cloudProfile
-        ? {
-            blood_group: cloudProfile.bloodGroup || prev.medical_id?.blood_group,
-            allergies: cloudProfile.allergies || prev.medical_id?.allergies,
-            chronic_conditions: cloudProfile.chronicConditions || prev.medical_id?.chronic_conditions,
-            emergency_contact_name: cloudProfile.emergencyContactName || prev.medical_id?.emergency_contact_name,
-            emergency_contact_phone: cloudProfile.emergencyContactPhone || prev.medical_id?.emergency_contact_phone,
-            abha_id: cloudProfile.abhaId || prev.medical_id?.abha_id,
-          }
-        : prev.medical_id,
-    }));
-  }, [firebaseUser, cloudProfile]);
 
   const loadInitialData = async () => {
     try {
@@ -219,19 +188,8 @@ export default function App() {
           {/* Top Application Header */}
           <AppHeader
             language={language}
-            activeTab={currentTab}
             onLanguageChange={handleLanguageChange}
             onOpenUrgent={() => setCurrentTab('urgent')}
-            onOpenTriage={(options) => {
-              if (options?.domain || options?.ageGroup) {
-                setTriageQuickRequest({
-                  domain: options.domain,
-                  ageGroup: options.ageGroup,
-                  key: Date.now(),
-                });
-              }
-              setCurrentTab('triage');
-            }}
             onOpenAuth={() => setShowAuthModal(true)}
             currentUser={currentUser}
             onResetDemoData={handleResetDemoData}
@@ -249,43 +207,6 @@ export default function App() {
                 onOpenConversation={handleOpenConversation}
                 onOpenUrgent={() => setCurrentTab('urgent')}
                 onOpenLibrary={() => setCurrentTab('library')}
-                onOpenTriage={() => setCurrentTab('triage')}
-                onOpenTranslate={() => setCurrentTab('translate')}
-                onOpenDocs={() => setCurrentTab('docs')}
-              />
-            )}
-
-            {currentTab === 'triage' && (
-              <SymptomTriagePage
-                language={language}
-                userProfile={currentUser}
-                initialRequest={triageQuickRequest}
-                onVerifyInAsk={(query) => {
-                  setInitialAskQuery(query);
-                  setAutoRecordVoice(false);
-                  setCurrentTab('ask');
-                }}
-                onOpenUrgent={() => setCurrentTab('urgent')}
-                onOpenAuth={() => setShowAuthModal(true)}
-              />
-            )}
-
-            {currentTab === 'translate' && (
-              <LiveTranslatePage
-                language={language}
-                onOpenAuth={() => setShowAuthModal(true)}
-              />
-            )}
-
-            {currentTab === 'docs' && (
-              <DocumentAnalyzerPage
-                language={language}
-                onOpenAuth={() => setShowAuthModal(true)}
-                onAskArogya={(query) => {
-                  setInitialAskQuery(query);
-                  setAutoRecordVoice(false);
-                  setCurrentTab('ask');
-                }}
               />
             )}
 

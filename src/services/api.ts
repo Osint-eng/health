@@ -361,35 +361,5 @@ export const api = {
     if (!res.ok) throw new Error('Failed to reset demo data');
     return res.json();
   },
-
-  async analyzeDocument(payload: {
-    fileName: string;
-    mimeType: string;
-    fileBase64: string;
-    question?: string;
-    language: Language;
-  }): Promise<{
-    model: string;
-    file_name: string;
-    mime_type: string;
-    document_type: string;
-    summary: string;
-    key_points: string[];
-    extracted_items: Array<{ label: string; value: string; section?: string }>;
-    answer: string;
-    limitations: string;
-    questions_to_ask_doctor: string[];
-    safety_warning: string;
-  }> {
-    const res = await apiFetch('/api/docs/analyze', {
-      method: 'POST',
-      jsonBody: payload,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Document analysis failed');
-    }
-    return data;
-  },
 };
 

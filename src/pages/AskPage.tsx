@@ -440,14 +440,9 @@ export const AskPage: React.FC<AskPageProps> = ({
           <div className="py-6 sm:py-8 text-center space-y-4 max-w-2xl mx-auto">
             <div className="max-w-xs sm:max-w-sm mx-auto rounded-2xl overflow-hidden border border-teal-100/90 shadow-xs bg-slate-50">
               <img
-                src="/images/arogya-voice-hero.jpg"
+                src={heroIllustration}
                 alt="Arogya Voice healthcare voice assistant illustration"
-                onError={(e) => {
-                  const img = e.currentTarget;
-                  if (img.dataset.fallbackApplied) return;
-                  img.dataset.fallbackApplied = 'true';
-                  img.src = heroIllustration;
-                }}
+                referrerPolicy="no-referrer"
                 className="w-full aspect-video object-cover block"
               />
             </div>
