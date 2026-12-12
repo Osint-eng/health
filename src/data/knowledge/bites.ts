@@ -1,0 +1,138 @@
+import type { DocumentSource } from '../../types/index.ts';
+
+export const BITES_ENGLISH_SYNONYMS: Record<string, string[]> = {
+  arv: ['anti-rabies', 'vaccine', 'rabies', 'dog', 'bite'],
+  asv: ['anti-snake', 'venom', 'snakebite'],
+  pep: ['post-exposure', 'prophylaxis', 'rabies'],
+  snakebite: ['snake', 'bite', 'venom', 'first', 'aid'],
+};
+
+export const BITES_TELUGU_SYNONYMS: Record<string, string[]> = {
+  'రేబిస్': ['rabies', 'dog bite', 'arv', 'wound washing'],
+  'కుక్క కాటు': ['dog bite', 'rabies', 'soap and running water', 'arv'],
+  'సర్పదంశం': ['snakebite', 'snake bite', 'first aid', 'asv'],
+  'పాముకాటు': ['snakebite', 'snake bite', 'first aid', 'asv'],
+  'సబ్బు': ['soap', 'wound washing', '15 minutes'],
+  'ప్రథమ చికిత్స': ['first aid', 'immobilize', 'wound washing'],
+};
+
+export const dogBiteRabiesSnakebiteDoc: DocumentSource = {
+  id: 'mohfw-ncdc-rabies-snakebite-2024',
+  title: 'MoHFW & NCDC Guidelines on Animal Bite Wound Care, Rabies Prevention & Snakebite First Aid',
+  publisher: 'Ministry of Health and Family Welfare (MoHFW) & National Centre for Disease Control (NCDC), Government of India',
+  category: 'health_education',
+  collection_name: 'approved_health_knowledge',
+  topic: 'bites_envenomation',
+  jurisdiction: 'India',
+  original_url: 'https://ncdc.mohfw.gov.in/',
+  language: 'en',
+  current_version: 'v1.0',
+  status: 'indexed',
+  publication_date: '2024-02-01',
+  review_date: '2024-12-01',
+  reviewer_name: 'Arogya Voice Source Review',
+  license_notes:
+    'Public health education aligned with MoHFW National Rabies Control Programme (NRCP) and National Action Plan for Prevention and Control of Snakebite Envenoming.',
+  summary:
+    'Official public health guidance on immediate 15-minute soap-and-water washing after dog or animal bites, prompt anti-rabies clinic evaluation, harmful practices to avoid, and safe snakebite immobilization with urgent 108/112 transport.',
+  chunks: [
+    {
+      id: 'chunk-bite-01',
+      version_id: 'v1.0',
+      document_id: 'mohfw-ncdc-rabies-snakebite-2024',
+      topic: 'bites_envenomation',
+      language: 'en',
+      title: 'Immediate Dog Bite Wound Washing and Rabies Post-Exposure Evaluation',
+      section: 'Animal Bite & Rabies Prevention',
+      page: 1,
+      text: 'Rabies is a fatal viral infection spread through the saliva of infected animals, most commonly dogs, through bites, scratches, or licks on broken skin. Under MoHFW National Rabies Control Programme guidelines, immediate wound washing is the critical first step: wash the bite or scratch thoroughly under running water with soap for at least 15 minutes right away, then apply an antiseptic such as povidone-iodine if available. Do not apply chili powder, oil, ash, lime, or unverified pastes, and do not tightly bandage or stitch the wound before medical assessment. Visit a government clinic or hospital immediately so a clinician can assess wound category and start free Anti-Rabies Vaccine (ARV) and Rabies Immunoglobulin (RIG) if indicated; do not wait to observe the animal before seeking care.',
+      keywords: [
+        'dog bite',
+        'animal bite',
+        'rabies',
+        'soap and running water',
+        '15 minutes',
+        'wound washing',
+        'anti-rabies vaccine',
+        'arv',
+        'rig',
+        'post-exposure prophylaxis',
+      ],
+    },
+    {
+      id: 'chunk-bite-02',
+      version_id: 'v1.0',
+      document_id: 'mohfw-ncdc-rabies-snakebite-2024',
+      topic: 'bites_envenomation',
+      language: 'en',
+      title: 'Rabies Prevention, Animal Scratches, and Completing PEP Visits',
+      section: 'Rabies Follow-Up & Prevention',
+      page: 2,
+      text: 'Even minor scratches, abrasions, or licks over broken skin from an unvaccinated or stray dog, cat, or monkey can transmit rabies and require prompt medical evaluation. Anti-rabies vaccination is preventive and must be started quickly after exposure and completed across all scheduled clinic visits because once clinical rabies symptoms appear, the disease is almost always fatal. Avoid touching unfamiliar or sick animals, teach children never to tease stray or sleeping dogs, and support community dog vaccination. For active bites with bleeding or severe pain, call 108 or 112 or go straight to the nearest emergency casualty ward.',
+      keywords: [
+        'rabies prevention',
+        'scratches',
+        'stray dog',
+        'pep',
+        'scheduled clinic visits',
+        'fatal',
+        'animal exposure',
+        'rabies',
+      ],
+    },
+    {
+      id: 'chunk-bite-03',
+      version_id: 'v1.0',
+      document_id: 'mohfw-ncdc-rabies-snakebite-2024',
+      topic: 'bites_envenomation',
+      language: 'en',
+      title: 'Snakebite Emergency First Aid and Harmful Practices to Avoid',
+      section: 'Snakebite First Aid',
+      page: 3,
+      text: 'Every snakebite must be treated as a medical emergency requiring immediate transport to a hospital equipped with Anti-Snake Venom (ASV) by calling 108 or 112. While arranging urgent transport, reassure the person and keep them completely calm and still, because movement speeds venom spread. Gently immobilize the bitten limb with a loose splint at or slightly below heart level, and remove tight rings, bangles, watches, or tight clothing before swelling starts. Never cut the bite wound, never try to suck out venom by mouth, never apply tight tourniquets or ropes, never apply ice or traditional pastes, and never delay hospital care for faith healing.',
+      keywords: [
+        'snakebite',
+        'snake bite',
+        'first aid',
+        'anti-snake venom',
+        'asv',
+        'immobilize',
+        'tourniquet',
+        'cut or suck',
+        '108',
+        '112',
+      ],
+    },
+    {
+      id: 'chunk-bite-04',
+      version_id: 'v1.0',
+      document_id: 'mohfw-ncdc-rabies-snakebite-2024',
+      topic: 'bites_envenomation',
+      language: 'en',
+      title: 'Snakebite Prevention and Recognizing Urgent Envenoming Signs',
+      section: 'Snakebite Prevention & Red Flags',
+      page: 4,
+      text: 'Urgent warning signs after a snakebite include progressive limb swelling, blistering, persistent bleeding from the bite or gums, drooping eyelids, double vision, slurred speech, difficulty swallowing, trouble breathing, severe abdominal pain, or drowsiness. Do not wait to see if symptoms develop—hospital observation is essential even when fang marks look small. Preventive steps in rural and monsoon areas include wearing closed boots and long trousers when walking in tall grass or fields, carrying a bright torch at night, sleeping under tucked-in mosquito bed nets, and clearing debris or rodent burrows around homes.',
+      keywords: [
+        'snakebite prevention',
+        'envenoming',
+        'drooping eyelids',
+        'trouble breathing',
+        'swelling',
+        'torch',
+        'boots',
+        'bed net',
+        '108',
+      ],
+    },
+  ],
+};
+
+export const dogBiteRabiesSnakebiteTeluguPassage = {
+  topic: 'bites_envenomation' as const,
+  title: 'కుక్క కాటు (రేబిస్ నివారణ) & సర్పదంశం ప్రథమ చికిత్స (MoHFW / NCDC)',
+  short_answer:
+    'కుక్క లేదా జంతువు కరిచిన వెంటనే గాయాన్ని కనీసం 15 నిమిషాల పాటు సబ్బు మరియు పారుతున్న శుభ్రమైన నీటితో బాగా కడిగి, ఆలస్యం చేయకుండా ప్రభుత్వ ఆసుపత్రిలో యాంటీ-రేబిస్ టీకా (ARV) కోసం చూపించాలి. పాము కరిచినప్పుడు వెంటనే 108 లేదా 112 కు కాల్ చేసి కదలకుండా ఆసుపత్రికి తీసుకెళ్ళాలి.',
+  detail:
+    'కుక్క కాటుపై కారం, నూనె, బూడిద రాయకూడదు మరియు గట్టిగా కట్టు కట్టకూడదు; డాక్టర్ సూచించిన అన్ని ARV డోసులను పూర్తి చేయాలి. సర్పదంశం జరిగినప్పుడు వ్యక్తిని ప్రశాంతంగా కదలకుండా ఉంచి గాయపడిన అవయవాన్ని కదలకుండా ఆధారం ఇవ్వాలి; గాయాన్ని కోయడం, నోటితో విషం పీల్చడం లేదా గట్టిగా తాడు కట్టడం (టూర్నిక్వెట్) అస్సలు చేయకూడదు మరియు వెంటనే ASV ఉన్న ఆసుపత్రికి తీసుకెళ్ళాలి.',
+};

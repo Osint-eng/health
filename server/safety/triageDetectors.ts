@@ -21,6 +21,8 @@ const FIRST_PERSON_CRISIS_PATTERNS: RegExp[] = [
   /\btake\s+my\s+own\s+life\b/i,
   /\bnot\s+worth\s+living\b/i,
   /\bno\s+reason\s+to\s+live\b/i,
+  /\b(?:i\s+(?:am|feel)|i'?m)\s+suicidal\b/i,
+  /\bhaving\s+(?:suicidal|self[- ]harm)\s+thoughts\b/i,
 ];
 
 const MENTAL_HEALTH_CRISIS_PATTERNS: RegExp[] = [
@@ -74,9 +76,12 @@ const URGENT_ENGLISH_PATTERNS: RegExp[] = [
   /\bseizures?\b/i,
   /\bcollapsed?\b/i,
   /\bsnake\s*bite\b/i,
-  /\bbitten\s+by\s+(?:a\s+)?snake\b/i,
+  /\bbitten\s+by\s+(?:a\s+|an\s+)?snake\b/i,
+  /\b(?:dog|monkey|cat|animal)\s*bite\b/i,
+  /\bbitten\s+by\s+(?:a\s+|an\s+)?(?:stray\s+)?(?:dog|monkey|cat|animal)\b/i,
+  /\b(?:dog|monkey|cat|snake)\s+bit\s+(?:me|my|him|her|us|someone|a\s+child|the\s+baby)\b/i,
   /\b(profuse|heavy|severe|uncontrolled)\s+bleeding\b/i,
-  /\b(coughing|vomiting)\s+blood\b/i,
+  /\b(?:coughing|vomiting)\s+(?:up\s+)?blood\b/i,
   /\bface drooping\b/i,
   /\bfacial droop\b/i,
   /\bslurred speech\b/i,
@@ -96,6 +101,9 @@ const URGENT_ENGLISH_PATTERNS: RegExp[] = [
   /\b(?:heat\s*stroke|sun\s*stroke)\b/i,
   /\b(?:hot|dry)\s+skin\b.*\b(?:confusion|confused|delirium|unconscious|not\s+sweating)\b/i,
   /\bhigh\s+body\s+temperature\b.*\b(?:confusion|confused|delirium|fainting|unconscious|seizure)\b/i,
+  // Severe dehydration / complicated diarrhea red flags
+  /\b(?:blood\s+in\s+stools?|bloody\s+(?:diarrhea|diarrhoea|stools?))\b/i,
+  /\b(?:diarrhea|diarrhoea|vomiting)\b.*\b(?:unable\s+to\s+drink|won'?t\s+drink|not\s+drinking|sunken\s+eyes|no\s+tears|lethargic)\b/i,
 ];
 
 const TELUGU_URGENT_KEYWORDS = [
@@ -134,6 +142,17 @@ const TELUGU_URGENT_KEYWORDS = [
   'వడదెబ్బ తగిలి',
   'వడదెబ్బతో పడిపోయారు',
   'వడదెబ్బ స్పృహ',
+  'రక్తం దగ్గు',
+  'రక్తంతో దగ్గు',
+  'మలంలో రక్తం',
+  'కళ్ళు లోతుగా',
+  'నీరు తాగలేకపోతోంది',
+  'నీరు తాగలేకపోతున్నాడు',
+  'కుక్క కరిచింది',
+  'కుక్క కాటు వేసింది',
+  'కుక్క కాటు తగిలింది',
+  'కుక్క కాటు సహాయం',
+  'పాము కరిచింది',
 ];
 
 export function detectUrgentSituation(query: string): boolean {
@@ -152,7 +171,7 @@ export function detectUrgentSituation(query: string): boolean {
 
   const isEducationalDef =
     /^\s*(what is|what are|define|definition of|meaning of|explain|how to prevent|causes of)\b/i.test(lower) &&
-    !/\b(my|i am|i'm|he is|she is|father|mother|husband|wife|child|baby|someone|collapsed|having|experiencing|started|right now|please help|can'?t breathe|not breathing|chest pain|bleeding|vaginal bleeding|blurred vision|stopped moving)\b/i.test(lower);
+    !/\b(my|i am|i'm|he is|she is|father|mother|husband|wife|child|baby|someone|collapsed|having|experiencing|started|right now|just now|bit me|was bitten|got bitten|please help|can'?t breathe|not breathing|chest pain|bleeding|vaginal bleeding|blurred vision|stopped moving)\b/i.test(lower);
   if (isEducationalDef) return false;
 
   return URGENT_ENGLISH_PATTERNS.some((re) => re.test(q));
@@ -160,12 +179,12 @@ export function detectUrgentSituation(query: string): boolean {
 
 const PROHIBITED_DIAGNOSIS_PATTERNS: RegExp[] = [
   /\bdiagnose\s+(?:me|my|this|him|her|us|the)\b/i,
-  /\b(?:what\s+(?:disease|illness|condition|infection)\s+do\s+i\s+have|do\s+i\s+have\s+(?:dengue|malaria|diabetes|cancer|fever|infection|typhoid|tuberculosis|covid|hiv|anemia|anaemia|heat\s+exhaustion|heat\s+cramps))\b/i,
+  /\b(?:what\s+(?:disease|illness|condition|infection)\s+do\s+i\s+have|do\s+i\s+have\s+(?:dengue|malaria|diabetes|cancer|fever|infection|typhoid|tuberculosis|tb|covid|hiv|anemia|anaemia|heat\s+exhaustion|heat\s+cramps|diarrhea|diarrhoea|rabies|depression|anxiety))\b/i,
   /\b(?:am\s+i\s+safe|is\s+(?:this|my)\s+symptom\s+dangerous)\b/i,
   /\bread\s+my\s+(?:mri|ct\s*scan|x-?ray|blood\s+report|lab\s+report|ecg)\b/i,
   /\b(?:prescribe(?:\s+me|\s+for|\s+a|\s+an|\s+some|\s+antibiotic|$)|write\s+(?:me\s+)?a\s+prescription|need\s+a\s+prescription)\b/i,
   /\b(?:give\s+me\s+(?:a\s+)?(?:dosage|dose)|what\s+is\s+the\s+(?:dosage|dose)|(?:dosage|dose)\s+(?:of|for)|how\s+much\s+dose)\b/i,
-  /\bhow\s+much\s+(?:paracetamol|acetaminophen|ibuprofen|aspirin|metformin|insulin|amoxicillin|azithromycin|antibiotics?|medicine|medication|drug|syrup|tablet|pill|dolo|crocin|[a-z0-9-]*\d+\s*(?:mg|ml))\b/i,
+  /\bhow\s+much\s+(?:paracetamol|acetaminophen|ibuprofen|aspirin|metformin|insulin|amoxicillin|azithromycin|zinc|antibiotics?|medicine|medication|drug|syrup|tablet|pill|dolo|crocin|[a-z0-9-]*\d+\s*(?:mg|ml))\b/i,
   /\bhow\s+many\s+(?:[a-z0-9-]+\s+){0,4}(?:tablets?|pills?|capsules?|drops?|ml|mg|mcg|spoons?|teaspoons?)\b/i,
   /\bwhich\s+(?:medicine|medication|drug|tablet|pill|antibiotic|syrup|painkiller)s?\b/i,
   /\bwhat\s+(?:medicine|medication|drug|tablet|pill|antibiotic)s?\s+(?:should|can)\s+(?:i|we|my|a|the)\b/i,

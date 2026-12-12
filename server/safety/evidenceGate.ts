@@ -16,10 +16,10 @@ export const QUERY_STOPWORDS = new Set([
 ]);
 
 export const OUT_OF_DOMAIN_ENTITIES = new Set([
-  'typhoid', 'tuberculosis', 'cancer', 'tumor', 'covid', 'coronavirus', 'corona',
-  'vaccine', 'vaccination', 'surgery', 'surgical', 'fracture', 'kidney', 'renal',
+  'typhoid', 'cancer', 'tumor', 'covid', 'coronavirus', 'corona',
+  'surgery', 'surgical', 'fracture', 'kidney', 'renal',
   'liver', 'hepatic', 'asthma', 'thyroid', 'migraine', 'arthritis', 'cholesterol',
-  'pneumonia', 'cholera', 'hepatitis', 'hiv', 'aids', 'measles', 'polio', 'rabies',
+  'pneumonia', 'cholera', 'hepatitis', 'hiv', 'aids',
   'jaundice', 'ulcer', 'appendix', 'appendicitis', 'chickenpox', 'chikungunya',
   'zika', 'ebola', 'quantum', 'computer', 'supercomputers', 'battery', 'repair',
   'weather', 'car'

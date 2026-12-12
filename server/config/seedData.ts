@@ -76,6 +76,46 @@ export function createInitialIngestionJobs(): IngestionJob[] {
       chunks_count: 5,
       created_at: '2024-12-03T10:00:00Z',
     },
+    {
+      id: 'job-109',
+      document_title: 'WHO & MoHFW Guidelines on Acute Diarrhea, Low-Osmolarity ORS & Zinc Support',
+      publisher: 'World Health Organization (WHO) & MoHFW (IDCF / STOP Diarrhoea), Government of India',
+      status: 'indexed',
+      chunks_count: 4,
+      created_at: '2024-12-04T10:00:00Z',
+    },
+    {
+      id: 'job-110',
+      document_title: 'Universal Immunization Programme (UIP) Official Schedule & Vaccine Access Guide',
+      publisher: 'Ministry of Health and Family Welfare (MoHFW), Government of India',
+      status: 'indexed',
+      chunks_count: 4,
+      created_at: '2024-12-05T10:00:00Z',
+    },
+    {
+      id: 'job-111',
+      document_title: 'National Tuberculosis Elimination Programme (NTEP) & Ni-kshay Poshan Yojana Guidelines',
+      publisher: 'Central TB Division, Ministry of Health and Family Welfare (MoHFW), Government of India',
+      status: 'indexed',
+      chunks_count: 4,
+      created_at: '2024-12-06T10:00:00Z',
+    },
+    {
+      id: 'job-112',
+      document_title: 'MoHFW & NCDC Guidelines on Animal Bite Wound Care, Rabies Prevention & Snakebite First Aid',
+      publisher: 'Ministry of Health and Family Welfare (MoHFW) & National Centre for Disease Control (NCDC), Government of India',
+      status: 'indexed',
+      chunks_count: 4,
+      created_at: '2024-12-07T10:00:00Z',
+    },
+    {
+      id: 'job-113',
+      document_title: 'Tele-MANAS National Tele Mental Health Programme & Psychological Support Guide',
+      publisher: 'Ministry of Health and Family Welfare (MoHFW) & NIMHANS, Government of India',
+      status: 'indexed',
+      chunks_count: 4,
+      created_at: '2024-12-08T10:00:00Z',
+    },
   ];
 }
 

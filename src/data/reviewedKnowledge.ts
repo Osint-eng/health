@@ -11,6 +11,26 @@ import {
   maternalSchemesDoc,
   maternalSchemesTeluguPassage,
 } from './knowledge/maternalSchemes.ts';
+import {
+  diarrheaOrsZincDoc,
+  diarrheaOrsZincTeluguPassage,
+} from './knowledge/diarrheaOrsZinc.ts';
+import {
+  universalImmunizationDoc,
+  universalImmunizationTeluguPassage,
+} from './knowledge/universalImmunization.ts';
+import {
+  tuberculosisNikshayDoc,
+  tuberculosisNikshayTeluguPassage,
+} from './knowledge/tuberculosisNikshay.ts';
+import {
+  dogBiteRabiesSnakebiteDoc,
+  dogBiteRabiesSnakebiteTeluguPassage,
+} from './knowledge/bites.ts';
+import {
+  teleManasMentalHealthDoc,
+  teleManasMentalHealthTeluguPassage,
+} from './knowledge/teleManasMentalHealth.ts';
 
 export interface EmergencyContact {
   name: string;
@@ -560,6 +580,11 @@ export const REVIEWED_DOCUMENTS: DocumentSource[] = [
   anemiaMuktBharatDoc,
   heatwaveDoc,
   maternalSchemesDoc,
+  diarrheaOrsZincDoc,
+  universalImmunizationDoc,
+  tuberculosisNikshayDoc,
+  dogBiteRabiesSnakebiteDoc,
+  teleManasMentalHealthDoc,
 ];
 
 export interface TeluguApprovedPassage {
@@ -629,4 +654,9 @@ export const TELUGU_APPROVED_PASSAGES: TeluguApprovedPassage[] = [
   anemiaMuktBharatTeluguPassage,
   heatwaveTeluguPassage,
   maternalSchemesTeluguPassage,
+  diarrheaOrsZincTeluguPassage,
+  universalImmunizationTeluguPassage,
+  tuberculosisNikshayTeluguPassage,
+  dogBiteRabiesSnakebiteTeluguPassage,
+  teleManasMentalHealthTeluguPassage,
 ];

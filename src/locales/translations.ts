@@ -19,6 +19,7 @@ export interface Translations {
   navHome: string;
   navAsk: string;
   navLibrary: string;
+  navKnowledgeBase: string;
   navHistory: string;
   navSettings: string;
   navAdmin: string;
@@ -106,6 +107,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     navHome: 'Home',
     navAsk: 'Ask Arogya',
     navLibrary: 'Health Library',
+    navKnowledgeBase: 'Knowledge Base',
     navHistory: 'Saved History',
     navSettings: 'Settings & Privacy',
     navAdmin: 'Admin Review',
@@ -191,6 +193,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     navHome: 'హోమ్',
     navAsk: 'ప్రశ్నించండి',
     navLibrary: 'లైబ్రరీ',
+    navKnowledgeBase: 'నాలెడ్జ్ బేస్',
     navHistory: 'భద్రపరిచినవి',
     navSettings: 'సెట్టింగ్‌లు',
     navAdmin: 'అడ్మిన్ పోర్టల్',

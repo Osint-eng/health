@@ -70,7 +70,12 @@ export type KnowledgeTopic =
   | 'hypertension'
   | 'anemia_nutrition'
   | 'heatwave_illness'
-  | 'scheme_maternal';
+  | 'scheme_maternal'
+  | 'diarrhea_ors'
+  | 'immunization_uip'
+  | 'tuberculosis_nikshay'
+  | 'bites_envenomation'
+  | 'mental_health_telemanas';
 
 export interface DocumentChunk {
   id: string;

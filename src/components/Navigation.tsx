@@ -8,10 +8,11 @@ import {
   ShieldAlert,
   Sliders,
   Sparkles,
+  Database,
 } from 'lucide-react';
 import { Language } from '../types';
 
-export type NavTab = 'home' | 'ask' | 'library' | 'history' | 'settings' | 'admin' | 'urgent';
+export type NavTab = 'home' | 'ask' | 'library' | 'knowledge' | 'history' | 'settings' | 'admin' | 'urgent';
 
 interface NavigationProps {
   currentTab: NavTab;
@@ -30,6 +31,7 @@ export const Navigation: React.FC<NavigationProps> = ({
     { id: 'home', labelEn: 'Home', labelTe: 'హోమ్', icon: Home },
     { id: 'ask', labelEn: 'Ask Arogya', labelTe: 'ప్రశ్నించండి', icon: Mic, highlight: true },
     { id: 'library', labelEn: 'Health Library', labelTe: 'లైబ్రరీ', icon: BookOpen },
+    { id: 'knowledge', labelEn: 'Knowledge Base', labelTe: 'నాలెడ్జ్ బేస్', icon: Database },
     { id: 'history', labelEn: 'Saved History', labelTe: 'భద్రపరిచినవి', icon: Bookmark },
     { id: 'settings', labelEn: 'Settings', labelTe: 'సెట్టింగ్‌లు', icon: Settings },
   ];
@@ -126,7 +128,9 @@ export const Navigation: React.FC<NavigationProps> = ({
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] shadow-lg select-none"
       >
         <div className="flex items-center justify-around max-w-lg mx-auto">
-          {navItems.slice(0, 4).map((item) => {
+          {navItems
+            .filter((item) => item.id !== 'knowledge' && item.id !== 'settings')
+            .map((item) => {
             const Icon = item.icon;
             const active = currentTab === item.id;
             return (

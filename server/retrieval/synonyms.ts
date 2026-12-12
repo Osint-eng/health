@@ -1,3 +1,8 @@
+import {
+  BITES_ENGLISH_SYNONYMS,
+  BITES_TELUGU_SYNONYMS,
+} from '../../src/data/knowledge/bites.ts';
+
 export const RETRIEVAL_STOPWORDS = new Set([
   'a', 'an', 'the', 'and', 'or', 'but', 'if', 'in', 'on', 'at', 'to', 'for', 'of', 'by', 'with',
   'from', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does',
@@ -71,6 +76,37 @@ export const ENGLISH_SYNONYM_MAP: Record<string, string[]> = {
   mcp: ['mother', 'child', 'protection', 'card'],
   dbt: ['direct', 'benefit', 'transfer', 'bank'],
   maternity: ['maternal', 'pregnancy', 'pmmvy', 'jsy'],
+  // Diarrhea + ORS + Zinc
+  diarrhoea: ['diarrhea', 'dehydration', 'ors'],
+  loose: ['diarrhea', 'stools', 'dehydration'],
+  motions: ['diarrhea', 'stools', 'ors'],
+  stool: ['stools', 'diarrhea'],
+  zinc: ['zinc', 'diarrhea', 'ors'],
+  // Universal Immunization Programme (UIP)
+  immunization: ['immunisation', 'vaccine', 'uip'],
+  immunisation: ['immunization', 'vaccine', 'uip'],
+  vaccines: ['vaccine', 'immunization', 'uip'],
+  vaccination: ['vaccine', 'immunization', 'uip'],
+  uip: ['universal', 'immunization', 'programme', 'vaccine'],
+  bcg: ['vaccine', 'tuberculosis', 'birth', 'uip'],
+  opv: ['polio', 'oral', 'vaccine', 'uip'],
+  pentavalent: ['vaccine', 'immunization', 'uip'],
+  rotavirus: ['vaccine', 'diarrhea', 'uip'],
+  pcv: ['pneumococcal', 'vaccine', 'uip'],
+  mr: ['measles', 'rubella', 'vaccine'],
+  // Tuberculosis + Ni-kshay Poshan Yojana
+  tb: ['tuberculosis', 'ntep', 'nikshay'],
+  nikshay: ['ni-kshay', 'poshan', 'tuberculosis', 'dbt'],
+  ntep: ['tuberculosis', 'nikshay', 'sputum'],
+  dots: ['tuberculosis', 'treatment', 'ntep'],
+  cbnaat: ['naat', 'sputum', 'tuberculosis'],
+  // Dog Bite / Rabies + Snakebite
+  ...BITES_ENGLISH_SYNONYMS,
+  // Tele-MANAS Mental Health
+  telemanas: ['tele-manas', '14416', 'mental', 'health', 'counseling'],
+  nimhans: ['tele-manas', 'mental', 'health', '14416'],
+  dmhp: ['district', 'mental', 'health', 'tele-manas'],
+  counselling: ['counseling', 'tele-manas', 'mental', 'health'],
 };
 
 export const TELUGU_EXPANSION_MAP: Record<string, string[]> = {
@@ -199,6 +235,33 @@ export const TELUGU_EXPANSION_MAP: Record<string, string[]> = {
   'గర్భవతి': ['pregnant women', 'pregnancy', 'antenatal', 'maternity'],
   'అంగన్‌వాడీ': ['anganwadi', 'pmmvy', 'maternity', 'register'],
   'ఆశా': ['asha', 'jsy', 'register', 'antenatal'],
+  // Diarrhea + ORS + Zinc
+  'విరేచనాలు': ['diarrhea', 'ors', 'dehydration', 'zinc'],
+  'అతిసార': ['diarrhea', 'ors', 'dehydration'],
+  'జింక్': ['zinc', 'diarrhea', 'ors'],
+  'మలంలో రక్తం': ['blood in stool', 'diarrhea', 'emergency'],
+  'కళ్ళు లోతుగా': ['sunken eyes', 'severe dehydration', 'emergency'],
+  // Universal Immunization Programme (UIP)
+  'టీకాలు': ['vaccines', 'immunization', 'uip'],
+  'రోగనిరోధక': ['immunization', 'uip', 'vaccine'],
+  'పోలియో': ['polio', 'opv', 'vaccine'],
+  'తట్టు': ['measles', 'rubella', 'vaccine'],
+  'పుట్టుకతో': ['birth', 'bcg', 'opv'],
+  // Tuberculosis + Ni-kshay Poshan Yojana
+  'రెండు వారాల దగ్గు': ['cough', 'two weeks', 'tuberculosis'],
+  'నిక్షయ్': ['nikshay', 'ni-kshay', 'poshan', 'tuberculosis'],
+  'కఫం': ['sputum', 'cough', 'tuberculosis'],
+  'దగ్గు': ['cough', 'sputum'],
+  'పోషణ': ['nutrition', 'poshan', 'nikshay'],
+  // Dog Bite / Rabies + Snakebite
+  ...BITES_TELUGU_SYNONYMS,
+  // Tele-MANAS Mental Health
+  'టెలీ-మానస్': ['tele-manas', '14416', 'mental health', 'counseling'],
+  'టెలీ మానస్': ['tele-manas', '14416', 'mental health', 'counseling'],
+  'మానసిక ఆరోగ్య': ['mental health', 'tele-manas', '14416', 'counseling'],
+  'కౌన్సెలింగ్': ['counseling', 'tele-manas', '14416'],
+  'ఒత్తిడి': ['stress', 'mental wellbeing', 'counseling'],
+  'ఆందోళన': ['anxiety', 'emotional distress', 'tele-manas'],
   'వ్యాధి': ['disease', 'condition', 'symptoms'],
   'వైద్యుడిని': ['doctor', 'clinician', 'pediatrician'],
   // Unverified Remedies & Out-of-Domain Clinical Entities (preserve accurate Weak/None gating)
@@ -213,11 +276,11 @@ export const TELUGU_EXPANSION_MAP: Record<string, string[]> = {
   'టైఫాయిడ్': ['typhoid'],
   'యాంటీబయాటిక్స్': ['antibiotics'],
   'యాంటీబయాటిక్': ['antibiotic'],
-  'క్షయ': ['tuberculosis'],
+  'క్షయ': ['tuberculosis', 'tb', 'cough', 'sputum'],
   'క్యాన్సర్': ['cancer'],
   'కరోనా': ['coronavirus'],
   'కొవిడ్': ['covid'],
-  'టీకా': ['vaccine'],
+  'టీకా': ['vaccine', 'immunization', 'uip'],
   'శస్త్రచికిత్స': ['surgery'],
   'కిడ్నీ': ['kidney'],
   'కాలేయ': ['liver'],

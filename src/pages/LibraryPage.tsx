@@ -13,6 +13,7 @@ import {
   Sliders,
   ChevronLeft,
   Loader2,
+  Database,
 } from 'lucide-react';
 import { DocumentSource, Language } from '../types';
 import { api } from '../services/api';
@@ -21,11 +22,13 @@ import { AudioPlayer } from '../components/AudioPlayer';
 interface LibraryPageProps {
   language: Language;
   onAskAboutArticle: (article: DocumentSource) => void;
+  onOpenKnowledgeBase?: () => void;
 }
 
 export const LibraryPage: React.FC<LibraryPageProps> = ({
   language,
   onAskAboutArticle,
+  onOpenKnowledgeBase,
 }) => {
   const [articles, setArticles] = useState<DocumentSource[]>([]);
   const [selectedTopic, setSelectedTopic] = useState<string>('all');
@@ -64,6 +67,11 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
     { id: 'anemia_nutrition', labelEn: 'Anemia & Nutrition', labelTe: 'రక్తహీనత & పోషణ' },
     { id: 'heatwave_illness', labelEn: 'Heatwave & Safety', labelTe: 'వడదెబ్బ & జాగ్రత్తలు' },
     { id: 'scheme_maternal', labelEn: 'JSY & PMMVY', labelTe: 'మాతృత్వ పథకాలు' },
+    { id: 'diarrhea_ors', labelEn: 'Diarrhea & ORS', labelTe: 'విరేచనాలు & ORS' },
+    { id: 'immunization_uip', labelEn: 'UIP Vaccines', labelTe: 'పిల్లల టీకాలు (UIP)' },
+    { id: 'tuberculosis_nikshay', labelEn: 'TB & Ni-kshay', labelTe: 'క్షయ (TB) & నిక్షయ్' },
+    { id: 'bites_envenomation', labelEn: 'Bites & Rabies', labelTe: 'కుక్క & పాము కాటు' },
+    { id: 'mental_health_telemanas', labelEn: 'Tele-MANAS', labelTe: 'టెలీ-మానస్ (మానసిక ఆరోగ్యం)' },
   ];
 
   return (
@@ -191,6 +199,18 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                   : 'Reviewed guidelines from WHO, MoHFW, and National Health Authority.'}
               </p>
             </div>
+            {onOpenKnowledgeBase && (
+              <button
+                type="button"
+                onClick={onOpenKnowledgeBase}
+                className="inline-flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 hover:border-teal-600 text-slate-800 hover:text-teal-800 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start cursor-pointer"
+              >
+                <Database className="w-4 h-4 text-teal-700" />
+                <span>
+                  {isTe ? 'నాలెడ్జ్ బేస్ & విభాగాలు చూడండి' : 'Inspect Raw Guidelines & Chunks'}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Search & Topic Filters */}

@@ -668,6 +668,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <option value="anemia_nutrition">Anemia Mukt Bharat & Nutrition (MoHFW)</option>
                   <option value="heatwave_illness">Heatwave & Heat-Related Illness (NDMA/MoHFW)</option>
                   <option value="scheme_maternal">Maternal Schemes — JSY & PMMVY (NHM/MWCD)</option>
+                  <option value="diarrhea_ors">Diarrhea, Low-Osmolarity ORS & Zinc (WHO/MoHFW)</option>
+                  <option value="immunization_uip">Universal Immunization Programme (UIP)</option>
+                  <option value="tuberculosis_nikshay">Tuberculosis & Ni-kshay Poshan Yojana (NTEP)</option>
+                  <option value="bites_envenomation">Dog Bite / Rabies & Snakebite First Aid (MoHFW/NCDC)</option>
+                  <option value="mental_health_telemanas">Tele-MANAS Mental Health Support (MoHFW/NIMHANS)</option>
                 </select>
               </div>
 

@@ -8,6 +8,7 @@ import { Navigation, NavTab } from './components/Navigation';
 import { HomePage } from './pages/HomePage';
 import { AskPage } from './pages/AskPage';
 import { LibraryPage } from './pages/LibraryPage';
+import { KnowledgeBasePage } from './pages/KnowledgeBasePage';
 import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UrgentHelpPage } from './pages/UrgentHelpPage';
@@ -363,6 +364,14 @@ export default function App() {
 
             {currentTab === 'library' && (
               <LibraryPage
+                language={language}
+                onAskAboutArticle={handleAskAboutArticle}
+                onOpenKnowledgeBase={() => setCurrentTab('knowledge')}
+              />
+            )}
+
+            {currentTab === 'knowledge' && (
+              <KnowledgeBasePage
                 language={language}
                 onAskAboutArticle={handleAskAboutArticle}
               />
