@@ -12,7 +12,13 @@ export const QUERY_STOPWORDS = new Set([
   'reviewed', 'document', 'documents', 'source', 'sources', 'apply', 'required', 'indicate',
   'requires', 'immediate', 'immediately', 'urgent', 'evaluate', 'evaluation', 'interpret',
   'parents', 'generate', 'standard', 'standards', 'cure', 'treat', 'treatment', 'remedy',
-  'safe', 'okay', 'good', 'bad', 'mean', 'properly', 'keep', 'steady', 'sign', 'signs'
+  'safe', 'okay', 'good', 'bad', 'mean', 'means', 'meaning', 'properly', 'keep', 'steady',
+  'sign', 'signs', 'suffering', 'suffer', 'suffered', 'form', 'morning', 'evening',
+  'afternoon', 'help', 'helping', 'helped', 'disease', 'diseases', 'illness', 'illnesses',
+  'condition', 'conditions', 'problem', 'problems', 'issue', 'issues', 'see', 'seeing',
+  'during', 'feel', 'feeling', 'felt', 'getting', 'got', 'wondering', 'asking', 'ask',
+  'recently', 'lately', 'currently', 'actually', 'really', 'very', 'just', 'today',
+  'yesterday', 'days', 'nights'
 ]);
 
 export const OUT_OF_DOMAIN_ENTITIES = new Set([

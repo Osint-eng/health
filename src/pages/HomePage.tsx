@@ -303,7 +303,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 4. Recent Saved Conversations */}
-      {recentConversations.length > 0 && (
+      {recentConversations.some((c) => c.messages.length > 0) && (
         <section className="space-y-2.5">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center space-x-1.5 px-1">
             <Clock className="w-3.5 h-3.5 text-slate-400" />
@@ -311,23 +311,26 @@ export const HomePage: React.FC<HomePageProps> = ({
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {recentConversations.slice(0, 3).map((conv) => (
-              <div
-                key={conv.id}
-                onClick={() => onOpenConversation(conv)}
-                className="p-3 bg-white rounded-xl border border-slate-200/80 hover:border-teal-400 cursor-pointer transition-all flex items-center justify-between"
-              >
-                <div className="truncate pr-3">
-                  <span className="font-semibold text-xs text-slate-900 truncate block">
-                    {conv.title}
-                  </span>
-                  <span className="text-[10px] text-slate-400">
-                    {new Date(conv.updated_at).toLocaleDateString()} · {conv.messages.length} msgs
-                  </span>
+            {recentConversations
+              .filter((c) => c.messages.length > 0)
+              .slice(0, 3)
+              .map((conv) => (
+                <div
+                  key={conv.id}
+                  onClick={() => onOpenConversation(conv)}
+                  className="p-3 bg-white rounded-xl border border-slate-200/80 hover:border-teal-400 cursor-pointer transition-all flex items-center justify-between"
+                >
+                  <div className="truncate pr-3">
+                    <span className="font-semibold text-xs text-slate-900 truncate block">
+                      {conv.title}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      {new Date(conv.updated_at).toLocaleDateString()} · {conv.messages.length} msgs
+                    </span>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 </div>
-                <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              </div>
-            ))}
+              ))}
           </div>
         </section>
       )}

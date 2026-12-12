@@ -5,7 +5,8 @@ export type EvidenceStatus =
   | 'needs_clarification'
   | 'no_approved_source_found'
   | 'needs_professional'
-  | 'urgent_help';
+  | 'urgent_help'
+  | 'conversational_help';
 
 export interface Citation {
   source_id: string;

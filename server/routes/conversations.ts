@@ -3,8 +3,17 @@ import type { Conversation, Language, Message } from '../../src/types/index.ts';
 import { MAX_MESSAGE_LENGTH, VALID_CONVERSATION_ID_RE } from '../config/constants.ts';
 import { createUniqueId, truncateWithEllipsis } from '../lib/ids.ts';
 import { resolveSessionContext } from '../middleware/session.ts';
+import { detectConversationalIntent } from '../safety/triageDetectors.ts';
 import { evaluateAndGenerateAnswer } from '../services/answerService.ts';
 import { storage } from '../storage/fileRepository.ts';
+
+const PLACEHOLDER_CONVERSATION_TITLES = new Set(['New Health Inquiry', 'కొత్త సంభాషణ']);
+
+function isPlaceholderOrConversationalTitle(title: string | undefined): boolean {
+  const trimmed = (title || '').trim();
+  if (!trimmed || PLACEHOLDER_CONVERSATION_TITLES.has(trimmed)) return true;
+  return detectConversationalIntent(trimmed) !== null;
+}
 
 export const conversationsRouter = Router();
 
@@ -126,16 +135,30 @@ conversationsRouter.post('/conversations/:id/messages', async (req: Request, res
     return;
   }
 
+  const incomingIntent = detectConversationalIntent(text);
   const conv: Conversation = existingConv ?? {
     id,
     session_id: ctx.sessionId,
-    title: truncateWithEllipsis(text, 40),
+    title: truncateWithEllipsis(text, 60),
     language,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
     messages: [],
     is_guest: true,
   };
+
+  if (existingConv && isPlaceholderOrConversationalTitle(conv.title)) {
+    const trimmedTitle = conv.title.trim();
+    const isPlaceholder = !trimmedTitle || PLACEHOLDER_CONVERSATION_TITLES.has(trimmedTitle);
+    const currentIntent = isPlaceholder ? null : detectConversationalIntent(trimmedTitle);
+    const shouldUpgrade =
+      incomingIntent === null ||
+      isPlaceholder ||
+      (currentIntent === 'greeting' && incomingIntent !== 'greeting');
+    if (shouldUpgrade) {
+      conv.title = truncateWithEllipsis(text, 60);
+    }
+  }
 
   const userMsg: Message = {
     id: createUniqueId('msg_u'),

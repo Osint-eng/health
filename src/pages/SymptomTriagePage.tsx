@@ -164,6 +164,15 @@ export const SymptomTriagePage: React.FC<SymptomTriagePageProps> = ({
           containerClass: 'bg-amber-50/40 border-amber-200',
           statusToneClass: 'text-amber-900',
         };
+      case 'conversational_help':
+        return {
+          icon: ShieldCheck,
+          label: isTe
+            ? 'ఆరోగ్య వాయిస్ సమాచార సహాయం'
+            : 'About Arogya Voice (Assistant Guide)',
+          containerClass: 'bg-white border-slate-200/90',
+          statusToneClass: 'text-teal-800',
+        };
       case 'supported_by_reviewed_sources':
       default:
         return {

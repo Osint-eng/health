@@ -11,6 +11,7 @@ import type {
 } from '../../src/types/index.ts';
 import type { RetrievedMatch } from '../retrieval/retriever.ts';
 import { extractConciseSentences, type EvidenceEvaluation } from './evidenceGate.ts';
+import type { ConversationalIntent } from './triageDetectors.ts';
 
 export interface PipelineExecutionResult {
   message: Message;
@@ -21,6 +22,66 @@ export interface PipelineExecutionResult {
 
 export function createAssistantMessageId(): string {
   return `msg_a_${crypto.randomUUID()}`;
+}
+
+export function buildConversationalHelpResult(
+  conversationId: string,
+  language: Language,
+  intent: ConversationalIntent,
+  createId: () => string = createAssistantMessageId
+): PipelineExecutionResult {
+  const isTe = language === 'te';
+
+  const textByIntentEn: Record<ConversationalIntent, string> = {
+    greeting:
+      'Hello! I am Arogya Voice, a source-grounded health assistant. I answer only with approved evidence from WHO, PAHO, and Government of India guidelines — I never diagnose or recommend drug dosages. Ask me about reviewed public health topics or schemes, and urgent symptoms or crises are routed directly to 108/112 or Tele-MANAS (14416).',
+    help_about_app:
+      'I am Arogya Voice, a source-grounded health assistant that answers only when approved evidence from WHO, PAHO, and Government of India guidelines is strong enough. I do not diagnose conditions or prescribe dosages. You can ask about reviewed public health topics or schemes, and emergencies or mental health crises are routed straight to 108/112 or Tele-MANAS (14416).',
+    capability_topics:
+      'Arogya Voice is a source-grounded health assistant: I answer only with approved evidence (no diagnosis or drug dosage) and route emergencies to 108/112 or Tele-MANAS (14416). I cover reviewed public health topics including fever red flags, dengue and malaria, diarrhea and ORS, heatwave safety, anemia, child growth and UIP vaccines, tuberculosis, rabies and snakebite education, maternal care and schemes (PM-JAY, JSY, PMMVY), diabetes, hypertension, and Tele-MANAS support.',
+  };
+
+  const textByIntentTe: Record<ConversationalIntent, string> = {
+    greeting:
+      'నమస్తే! నేను ఆరోగ్య వాయిస్ — అధికారిక ఆధారాల ఆధారిత ఆరోగ్య సమాచార సహాయకుడిని. WHO, PAHO మరియు భారత ప్రభుత్వ ఆమోదిత మార్గదర్శకాలలో బలమైన ఆధారం ఉన్నప్పుడే సమాధానం ఇస్తాను; రోగ నిర్ధారణ లేదా మందుల మోతాదు (డోసేజ్) ఇవ్వను. మీరు సమీక్షించిన ప్రజారోగ్య అంశాలు లేదా పథకాల గురించి అడగవచ్చు, మరియు అత్యవసర పరిస్థితులు వెంటనే 108/112 లేదా Tele-MANAS (14416) కు మళ్లించబడతాయి.',
+    help_about_app:
+      'నేను ఆరోగ్య వాయిస్ — ఆమోదిత WHO, PAHO మరియు ప్రభుత్వ ఆధారాలు బలంగా ఉన్నప్పుడే సమాధానం ఇచ్చే ఆరోగ్య సహాయకుడిని. నేను రోగ నిర్ధారణ చేయను లేదా మందుల మోతాదు సూచించను. సమీక్షించిన ప్రజారోగ్య అంశాలు మరియు పథకాల గురించి అడగండి; అత్యవసర లక్షణాలు లేదా మానసిక సంక్షోభం ఉంటే వెంటనే 108/112 లేదా Tele-MANAS (14416) కు రూట్ చేయబడుతుంది.',
+    capability_topics:
+      'ఆరోగ్య వాయిస్ ఆమోదిత ఆధారాలతో మాత్రమే సమాధానం ఇస్తుంది (రోగ నిర్ధారణ లేదా డోసేజ్ ఇవ్వదు) మరియు అత్యవసరాలను 108/112 లేదా 14416 కు మళ్లిస్తుంది. నేను కవర్ చేసే సమీక్షించిన ప్రజారోగ్య అంశాలు: జ్వరం రెడ్ ఫ్లాగ్స్, డెంగ్యూ & మలేరియా, డయేరియా & ORS, వడదెబ్బ, రక్తహీనత, పిల్లల పెరుగుదల & UIP టీకాలు, క్షయ (TB), రేబిస్ & పాముకాటు అవగాహన, మాతృ సంరక్షణ & పథకాలు (PM-JAY, JSY, PMMVY), మధుమేహం, రక్తపోటు, మరియు Tele-MANAS.',
+  };
+
+  const text = isTe ? textByIntentTe[intent] : textByIntentEn[intent];
+
+  return {
+    usedLlm: false,
+    llmProvider: 'none',
+    llmError: null,
+    message: {
+      id: createId(),
+      conversation_id: conversationId,
+      role: 'assistant',
+      text,
+      spoken_text: text,
+      language,
+      status: 'conversational_help',
+      evidence_support_summary: isTe
+        ? 'ఉత్పత్తి పరిచయం మరియు సామర్థ్యాల గైడ్ (ఆమోదిత ప్రజారోగ్య అంశాలు మరియు 108/112/14416 అత్యవసర రూటింగ్).'
+        : 'Product overview: source-grounded answers from reviewed WHO, PAHO, and Government of India public health sources, with immediate 108/112 and Tele-MANAS (14416) emergency routing.',
+      limitations: isTe
+        ? 'రోగ నిర్ధారణ, వ్యక్తిగత చికిత్స, లేదా మందుల మోతాదు ఇవ్వదు. ఆమోదిత ఆధారం బలంగా లేకపోతే సమాధానాన్ని నిరాకరిస్తుంది.'
+        : 'No medical diagnosis, personalized treatment, or drug dosage calculation. Medical questions without strong approved evidence are refused.',
+      consultation_recommendation: isTe
+        ? 'ప్రారంభించడానికి ఒక ఆరోగ్య అంశం లేదా ప్రభుత్వ పథకం గురించి ప్రశ్న అడగండి; అత్యవసరమైతే 108 / 112 కు కాల్ చేయండి.'
+        : 'Ask any question about a reviewed public health topic or scheme, or call 108 / 112 for emergencies.',
+      retrieval_method: 'Pre-Routing Conversational Intent Layer (No RAG)',
+      citations: [],
+      detailed_explanation: isTe
+        ? 'ఆరోగ్య వాయిస్‌లో నాలుగు భద్రతా దశలు ఉన్నాయి: (1) సంభాషణ సహాయం, (2) 14416 / 108 / 112 అత్యవసర రూటింగ్, (3) రోగ నిర్ధారణ & డోసేజ్ నిరాకరణ, మరియు (4) ఆమోదిత పత్రాల ఎవిడెన్స్ గేట్.'
+        : 'Arogya Voice uses a multi-stage safety pipeline: pre-routed app help, immediate emergency/crisis routing (108/112 and Tele-MANAS 14416), clinical abstention for diagnosis or dosage questions, and a strict Evidence Gate over reviewed guidelines.',
+      audio_status: 'ready',
+      created_at: new Date().toISOString(),
+    },
+  };
 }
 
 export function buildMentalHealthCrisisResult(

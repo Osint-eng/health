@@ -73,6 +73,13 @@ export const AnswerCard: React.FC<AnswerCardProps> = ({
           textTe: 'లైబ్రరీలో ఆమోదిత ఆధారం లభించలేదు',
           classes: 'bg-slate-100 text-slate-700 border-slate-200',
         };
+      case 'conversational_help':
+        return {
+          icon: Sparkles,
+          textEn: 'About Arogya Voice (Assistant Guide)',
+          textTe: 'ఆరోగ్య వాయిస్ సమాచార సహాయం',
+          classes: 'bg-teal-50 text-teal-800 border-teal-200',
+        };
       case 'needs_clarification':
       default:
         return {
@@ -300,6 +307,10 @@ export const AnswerCard: React.FC<AnswerCardProps> = ({
             ? isTe
               ? 'తక్షణ భద్రతా సూచన (Immediate Safety Guidance)'
               : 'Immediate Safety Guidance'
+            : message.status === 'conversational_help'
+            ? isTe
+              ? 'సహాయక మార్గదర్శి (Assistant Guide)'
+              : 'Assistant Guide'
             : message.evidence_strength === 'None'
             ? isTe
               ? 'ఆధారాల తిరస్కరణ (Refusal)'

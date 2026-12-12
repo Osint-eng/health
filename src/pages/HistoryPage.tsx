@@ -15,12 +15,16 @@ interface HistoryPageProps {
   language: Language;
   onOpenConversation: (conv: Conversation) => void;
   onNewConversation: () => void;
+  onConversationDeleted?: (id: string) => void;
+  onAllConversationsCleared?: () => void;
 }
 
 export const HistoryPage: React.FC<HistoryPageProps> = ({
   language,
   onOpenConversation,
   onNewConversation,
+  onConversationDeleted,
+  onAllConversationsCleared,
 }) => {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [search, setSearch] = useState('');
@@ -37,7 +41,17 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     setLoading(true);
     try {
       const data = await api.getConversations();
-      setConversations(data);
+      // Group strictly by conversation.id, hide empty 0-message drafts, and sort newest first
+      const byId = new Map<string, Conversation>();
+      for (const conv of data) {
+        if (conv.messages.length > 0) {
+          byId.set(conv.id, conv);
+        }
+      }
+      const grouped = Array.from(byId.values()).sort(
+        (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+      );
+      setConversations(grouped);
     } catch (err) {
       console.error(err);
     } finally {
@@ -50,6 +64,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     try {
       await api.deleteConversation(id);
       setConversations((prev) => prev.filter((c) => c.id !== id));
+      onConversationDeleted?.(id);
     } catch (err) {
       console.error(err);
     }
@@ -60,14 +75,20 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
       await api.clearAllConversations();
       setConversations([]);
       setShowClearConfirm(false);
+      onAllConversationsCleared?.();
     } catch (err) {
       console.error(err);
     }
   };
 
-  const filtered = conversations.filter((c) =>
-    c.title.toLowerCase().includes(search.toLowerCase())
-  );
+  const normalizedSearch = search.trim().toLowerCase();
+  const filtered = normalizedSearch
+    ? conversations.filter(
+        (c) =>
+          c.title.toLowerCase().includes(normalizedSearch) ||
+          c.messages.some((m) => m.text.toLowerCase().includes(normalizedSearch))
+      )
+    : conversations;
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-6 md:py-8 space-y-6 animate-fade-in">
@@ -143,40 +164,46 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
         </div>
       ) : (
         <div className="space-y-2.5">
-          {filtered.map((conv) => (
-            <div
-              key={conv.id}
-              onClick={() => onOpenConversation(conv)}
-              className="p-4 bg-white rounded-2xl border border-slate-200/90 hover:border-teal-400/80 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between group"
-            >
-              <div className="pr-4 truncate flex-1">
-                <h4 className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-teal-900 truncate">
-                  {conv.title}
-                </h4>
-                <div className="text-[11px] text-slate-400 mt-0.5 flex items-center space-x-2">
-                  <span>{new Date(conv.updated_at).toLocaleDateString()}</span>
-                  <span>•</span>
-                  <span>{conv.messages.length} messages</span>
-                  <span>•</span>
-                  <span className="uppercase text-[10px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded">
-                    {conv.language}
-                  </span>
+          {filtered.map((conv) => {
+            const userQuestionCount = conv.messages.filter((m) => m.role === 'user').length;
+            return (
+              <div
+                key={conv.id}
+                onClick={() => onOpenConversation(conv)}
+                className="p-4 bg-white rounded-2xl border border-slate-200/90 hover:border-teal-400/80 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between group"
+              >
+                <div className="pr-4 truncate flex-1">
+                  <h4 className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-teal-900 truncate">
+                    {conv.title}
+                  </h4>
+                  <div className="text-[11px] text-slate-400 mt-0.5 flex items-center space-x-2">
+                    <span>{new Date(conv.updated_at).toLocaleDateString()}</span>
+                    <span>•</span>
+                    <span>
+                      {userQuestionCount} {userQuestionCount === 1 ? 'question' : 'questions'} ·{' '}
+                      {conv.messages.length} messages
+                    </span>
+                    <span>•</span>
+                    <span className="uppercase text-[10px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded">
+                      {conv.language}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => handleDeleteOne(conv.id, e)}
+                    title="Delete conversation"
+                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                  <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-teal-700 transition-colors" />
                 </div>
               </div>
-
-              <div className="flex items-center space-x-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={(e) => handleDeleteOne(conv.id, e)}
-                  title="Delete conversation"
-                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-                <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-teal-700 transition-colors" />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

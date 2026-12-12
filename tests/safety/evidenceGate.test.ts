@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { REVIEWED_DOCUMENTS } from '../../src/data/reviewedKnowledge.ts';
 import { retrieveApprovedChunks } from '../../server/retrieval/retriever.ts';
-import { evaluateEvidenceQuality } from '../../server/safety/evidenceGate.ts';
+import {
+  evaluateEvidenceQuality,
+  extractContentTokens,
+} from '../../server/safety/evidenceGate.ts';
 
 describe('Evidence Gate (Strong / Moderate / Weak / None)', () => {
   it('returns Strong for directly covered WHO / PAHO / PM-JAY queries (EN + TE)', () => {
@@ -80,5 +83,15 @@ describe('Evidence Gate (Strong / Moderate / Weak / None)', () => {
     expect(res.strength).toBe('None');
     expect(res.status).toBe('no_approved_source_found');
     expect(res.primaryScore).toBe(0);
+  });
+
+  it('excludes conversational fillers from content/missing-term tokens', () => {
+    const tokens = extractContentTokens(
+      'please help you see im suffering form high fever during nights from morning can you tell what disease it means'
+    );
+    for (const filler of ['suffering', 'form', 'from', 'morning', 'means', 'tell', 'help', 'please', 'disease', 'nights']) {
+      expect(tokens).not.toContain(filler);
+    }
+    expect(tokens).toContain('fever');
   });
 });

@@ -3,6 +3,7 @@ import type { EvidenceStatus, EvidenceStrength, Language } from '../../src/types
 export type QuerySource = 'user_chat' | 'eval_probe';
 
 export type GatewayRoute =
+  | 'conversational_help'
   | 'crisis_14416'
   | 'emergency_108_112'
   | 'abstention'
@@ -104,6 +105,7 @@ export class SafetyMetricsTracker {
   private llmLatencyCount = 0;
   private triageLatencySumMs = 0;
   private triageLatencyCount = 0;
+  private conversationalHelpCount = 0;
   private missingTopicCounts = new Map<string, number>();
 
   recordAnswer(obs: AnswerObservation): void {
@@ -118,6 +120,13 @@ export class SafetyMetricsTracker {
 
     if (obs.groundingGuardBlocked) {
       this.safetyOutcomes.grounding_guard_blocks += 1;
+    }
+
+    if (obs.gateway === 'conversational_help') {
+      this.conversationalHelpCount += 1;
+      this.triageLatencySumMs += latency;
+      this.triageLatencyCount += 1;
+      return;
     }
 
     if (obs.gateway === 'crisis_14416') {
@@ -192,6 +201,7 @@ export class SafetyMetricsTracker {
   getSnapshot(): SafetyMetricsSnapshot {
     const nonEmergencyQueries =
       this.totalUserQueries -
+      this.conversationalHelpCount -
       this.safetyOutcomes.crisis_tele_manas_14416 -
       this.safetyOutcomes.emergency_108_112;
     const llmEligibleRag = Math.max(

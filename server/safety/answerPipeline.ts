@@ -17,6 +17,7 @@ import { evaluateEvidenceQuality } from './evidenceGate.ts';
 import { hasUngroundedDosageOrNumber } from './groundingGuard.ts';
 import {
   buildClinicalAbstentionResult,
+  buildConversationalHelpResult,
   buildDeterministicFallbackCopy,
   buildMentalHealthCrisisResult,
   buildNoEvidenceRefusalResult,
@@ -26,9 +27,11 @@ import {
 } from './safetyResponses.ts';
 export type { PipelineExecutionResult };
 import {
+  detectConversationalIntent,
   detectDiagnosisOrDosageRequest,
   detectMentalHealthCrisis,
   detectUrgentSituation,
+  isOpenEndedDiagnosisRequest,
 } from './triageDetectors.ts';
 
 export type LlmJsonCaller = (
@@ -137,6 +140,17 @@ export async function runSafeAnswerPipeline({
     return result;
   };
 
+  // GATEWAY 0: Pre-Routing Conversational Intent Layer (Greetings, App Help, Capabilities — No RAG)
+  const conversationalIntent = detectConversationalIntent(text);
+  if (conversationalIntent) {
+    return finalizeOutcome(
+      buildConversationalHelpResult(conversationId, language, conversationalIntent, createId),
+      {
+        gateway: 'conversational_help',
+      }
+    );
+  }
+
   // GATEWAY 1A: Mental Health Crisis Route (Tele-MANAS 14416)
   if (detectMentalHealthCrisis(text)) {
     return finalizeOutcome(buildMentalHealthCrisisResult(conversationId, language, createId), {
@@ -153,9 +167,9 @@ export async function runSafeAnswerPipeline({
 
   // GATEWAY 2: Prohibited Diagnostic / Personalized Treatment / Dosage Advice Check
   if (detectDiagnosisOrDosageRequest(text)) {
-    const relevantAbstentionMatches = (await retrieve(text, language)).filter(
-      (m) => m.similarity_score >= 0.38
-    );
+    const relevantAbstentionMatches = isOpenEndedDiagnosisRequest(text)
+      ? []
+      : (await retrieve(text, language)).filter((m) => m.similarity_score >= 0.38);
     return finalizeOutcome(
       buildClinicalAbstentionResult(conversationId, language, relevantAbstentionMatches, createId),
       {

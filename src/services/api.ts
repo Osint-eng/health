@@ -31,6 +31,10 @@ async function apiFetch(url: string, init: RequestInit & { admin?: boolean; json
     headers,
     body: jsonBody !== undefined ? JSON.stringify(jsonBody) : rest.body,
   });
+  const sessionTokenHeader = res.headers.get('X-Session-Token');
+  if (sessionTokenHeader) {
+    inMemorySessionToken = sessionTokenHeader;
+  }
   if (res.status === 401) {
     const err = new Error('ADMIN_AUTH_REQUIRED');
     (err as any).status = 401;

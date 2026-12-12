@@ -269,6 +269,9 @@ function replayMessageWal(): void {
             db.conversations.set(created.id, created);
             conv = created;
           }
+          if (typeof entry.conversation.title === 'string' && entry.conversation.title.trim()) {
+            conv.title = entry.conversation.title;
+          }
           conv.updated_at = entry.conversation.updated_at || conv.updated_at;
           const existingIds = new Set(conv.messages.map((m) => m.id));
           for (const msg of entry.messages || []) {

@@ -54,6 +54,9 @@ export function resolveSessionContext(
   if (candidateToken) {
     const verified = verifySignedValue(candidateToken);
     if (verified && verified.startsWith('sess_')) {
+      if (res) {
+        res.setHeader('X-Session-Token', candidateToken);
+      }
       return { sessionId: verified, sessionToken: candidateToken };
     }
   }
@@ -68,6 +71,7 @@ export function resolveSessionContext(
       ? 'Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=2592000'
       : 'Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000';
     res.setHeader('Set-Cookie', `arogya_sid=${encodeURIComponent(signedToken)}; ${cookieAttrs}`);
+    res.setHeader('X-Session-Token', signedToken);
   }
   return { sessionId: newSid, sessionToken: signedToken };
 }

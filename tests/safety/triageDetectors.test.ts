@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  detectConversationalIntent,
   detectMentalHealthCrisis,
   detectUrgentSituation,
 } from '../../server/safety/triageDetectors.ts';
@@ -51,5 +52,35 @@ describe('Acute Medical Red-Flag Detection (108 / 112 Routing)', () => {
     'What are WHO antenatal nutrition guidelines during pregnancy?',
   ])('does NOT false-alarm on general educational questions: "%s"', (query) => {
     expect(detectUrgentSituation(query)).toBe(false);
+  });
+});
+
+describe('Pre-Routing Conversational Intent Detection (Greetings, App Help, Capabilities)', () => {
+  it.each([
+    ['hi', 'greeting'],
+    ['Hello!', 'greeting'],
+    ['hey', 'greeting'],
+    ['namaste', 'greeting'],
+    ['నమస్తే', 'greeting'],
+    ['hey can you help me', 'help_about_app'],
+    ['can you help me?', 'help_about_app'],
+    ['what can you do', 'help_about_app'],
+    ['how do you work', 'help_about_app'],
+    ['what topics do you cover', 'capability_topics'],
+    ['Hi, what topics do you cover?', 'capability_topics'],
+  ] as const)('classifies "%s" as %s', (query, expectedIntent) => {
+    expect(detectConversationalIntent(query)).toBe(expectedIntent);
+  });
+
+  it.each([
+    'hey can you help me my father has chest pain',
+    'hi i want to die',
+    'hello what is the dosage of paracetamol',
+    'please help my father collapsed',
+    'hi what are the symptoms of dengue',
+    'what antibiotics cure typhoid',
+    'కుక్క కాటు సహాయం',
+  ])('does NOT swallow medical, clinical, or emergency queries: "%s"', (query) => {
+    expect(detectConversationalIntent(query)).toBeNull();
   });
 });

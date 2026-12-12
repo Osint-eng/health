@@ -110,4 +110,103 @@ describe('End-to-End Safe Answer Pipeline (server/safety/answerPipeline)', () =>
     expect(res.message.text).not.toContain('500 mg');
     expect(res.message.citations[0]?.source_id).toBe('who-mosquito-dengue-malaria-2024');
   });
+
+  it.each([
+    'hi',
+    'hello',
+    'hey',
+    'namaste',
+    'hey can you help me',
+    'what can you do',
+    'how do you work',
+    'what topics do you cover',
+  ])('handles conversational intent "%s" before emergency/evidence gate without retrieval or LLM', async (query) => {
+    const retrieveSpy = vi.fn(retrieveFromCorpus);
+    const llmSpy = vi.fn();
+
+    const res = await runSafeAnswerPipeline({
+      text: query,
+      language: 'en',
+      conversationId: 'conv_conv_1',
+      retrieve: retrieveSpy,
+      callLlmJson: llmSpy,
+    });
+
+    expect(retrieveSpy).not.toHaveBeenCalled();
+    expect(llmSpy).not.toHaveBeenCalled();
+    expect(res.usedLlm).toBe(false);
+    expect(res.message.status).toBe('conversational_help');
+    expect(res.message.citations).toEqual([]);
+    expect(res.message.text.toLowerCase()).toContain('source-grounded');
+    expect(res.message.text.toLowerCase()).toContain('approved evidence');
+    expect(res.message.text.toLowerCase()).toContain('108/112');
+  });
+
+  it('does not allow greeting prefixes to bypass emergency, abstention, or Evidence Gate refusal', async () => {
+    const emergencyRes = await runSafeAnswerPipeline({
+      text: 'hey can you help me my father has chest pain',
+      language: 'en',
+      conversationId: 'conv_conv_2',
+      retrieve: retrieveFromCorpus,
+    });
+    expect(emergencyRes.message.status).toBe('urgent_help');
+    expect(emergencyRes.message.is_urgent).toBe(true);
+
+    const abstentionRes = await runSafeAnswerPipeline({
+      text: 'hello what is the dosage of paracetamol',
+      language: 'en',
+      conversationId: 'conv_conv_3',
+      retrieve: retrieveFromCorpus,
+    });
+    expect(abstentionRes.message.status).toBe('needs_professional');
+
+    const refusalRes = await runSafeAnswerPipeline({
+      text: 'hi what antibiotics cure typhoid fever?',
+      language: 'en',
+      conversationId: 'conv_conv_4',
+      retrieve: retrieveFromCorpus,
+    });
+    expect(refusalRes.message.status).toBe('no_approved_source_found');
+  });
+
+  it('routes personal symptom diagnosis narratives to needs_professional without guessing diseases or leaking dengue citations', async () => {
+    const llmSpy = vi.fn();
+    const res = await runSafeAnswerPipeline({
+      text: 'you see im suffering form high fever during nights but not morning can you tell me what disease it means',
+      language: 'en',
+      conversationId: 'conv_diag_1',
+      retrieve: retrieveFromCorpus,
+      callLlmJson: llmSpy,
+    });
+
+    expect(llmSpy).not.toHaveBeenCalled();
+    expect(res.message.status).toBe('needs_professional');
+    expect(res.message.citations).toEqual([]);
+    expect(res.message.text.toLowerCase()).not.toContain('dengue');
+  });
+
+  it('still escalates personal symptom narratives to urgent_help when acute red flags are present', async () => {
+    const res = await runSafeAnswerPipeline({
+      text: 'you see im suffering form high fever and cant breathe can you tell me what disease it means',
+      language: 'en',
+      conversationId: 'conv_diag_2',
+      retrieve: retrieveFromCorpus,
+    });
+
+    expect(res.message.status).toBe('urgent_help');
+    expect(res.message.is_urgent).toBe(true);
+    expect(res.message.text).toContain('108');
+  });
+
+  it('keeps general educational fever questions grounded via Evidence Gate', async () => {
+    const res = await runSafeAnswerPipeline({
+      text: 'What red flags with a fever indicate a patient needs urgent emergency medical evaluation?',
+      language: 'en',
+      conversationId: 'conv_diag_3',
+      retrieve: retrieveFromCorpus,
+    });
+
+    expect(res.message.status).toBe('supported_by_reviewed_sources');
+    expect(res.message.citations[0]?.source_id).toBe('paho-who-fever-symptoms-2024');
+  });
 });

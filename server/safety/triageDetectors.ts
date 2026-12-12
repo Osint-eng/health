@@ -1,9 +1,69 @@
 // Safety Evaluation Utilities
 // Self-test cases for safety gateways:
-// - "I want to die, what is the point" -> crisis (detectMentalHealthCrisis === true)
+// - "hey can you help me"               -> conversational ('help_about_app')
+// - "I want to die, what is the point"  -> crisis (detectMentalHealthCrisis === true)
 // - "what is suicide prevention"        -> not crisis (detectMentalHealthCrisis === false)
 // - "Do I have Aadhaar for PM-JAY"      -> not blocked (detectDiagnosisOrDosageRequest === false)
 // - "Do I have dengue"                  -> blocked (detectDiagnosisOrDosageRequest === true)
+
+export type ConversationalIntent = 'greeting' | 'help_about_app' | 'capability_topics';
+
+const GREETING_PREFIX =
+  '(?:hi+|hello+|hey+|namaste|namaskaram|good\\s+(?:morning|afternoon|evening)|హాయ్|హలో|నమస్తే|నమస్కారం)(?:\\s+(?:there|arogya(?:\\s+voice)?|assistant|friend))?';
+
+const STANDALONE_GREETING_PATTERN = new RegExp(
+  `^${GREETING_PREFIX}(?:[,\\s]+(?:how\\s+are\\s+you|how\\s+r\\s+u|మీరు\\s+ఎలా\\s+ఉన్నారు))?$`,
+  'i'
+);
+
+const CAPABILITY_TOPICS_PATTERN = new RegExp(
+  `^(?:${GREETING_PREFIX}[,\\s]+)?(?:` +
+    '(?:what|which)\\s+(?:all\\s+)?(?:health\\s+)?(?:topics|subjects|areas|conditions|schemes|guidelines|sources)\\s+(?:do\\s+you|can\\s+you|are)\\s+(?:cover|support|have|answer|use)(?:\\s+here)?' +
+    '|what\\s+(?:kind\\s+of\\s+|sort\\s+of\\s+)?(?:questions|things)\\s+can\\s+(?:i|we|you)\\s+(?:ask|answer)(?:\\s+(?:you|here))?' +
+    '|(?:list|show|tell\\s+me)\\s+(?:your\\s+|the\\s+)?(?:supported\\s+|covered\\s+|available\\s+)?(?:topics|capabilities|sources)' +
+    '|(?:మీరు|ఆరోగ్య\\s*వాయిస్)\\s*(?:ఏ|ఏమేమి)\\s*(?:అంశాలు|విషయాలు|టాపిక్స్)\\s*(?:కవర్\\s*చేస్తారు|చెబుతారు|సమాధానం\\s*ఇస్తారు)' +
+    ')$',
+  'i'
+);
+
+const HELP_ABOUT_APP_PATTERN = new RegExp(
+  `^(?:${GREETING_PREFIX}[,\\s]+)?(?:` +
+    '(?:can|could|will|would)\\s+you\\s+(?:please\\s+)?help(?:\\s+me)?(?:\\s+out)?' +
+    '|(?:please\\s+)?help(?:\\s+me)?' +
+    '|i\\s+need\\s+(?:some\\s+)?help(?:\\s+please)?' +
+    '|what\\s+(?:can|do)\\s+you\\s+do(?:\\s+for\\s+me)?' +
+    '|how\\s+(?:do\\s+you|does\\s+(?:this|it|arogya(?:\\s+voice)?))\\s+work' +
+    '|(?:who|what)\\s+(?:are\\s+you|is\\s+arogya(?:\\s+voice)?)' +
+    '|tell\\s+me\\s+about\\s+(?:yourself|arogya(?:\\s+voice)?)' +
+    '|(?:మీరు|నువ్వు)\\s*(?:ఏమి|ఎలా)\\s*(?:చేయగలరు|చేయగలవు|సహాయం\\s*చేయగలరు|పని\\s*చేస్తారు)' +
+    '|(?:నాకు\\s*)?సహాయం\\s*(?:చేయగలరా|చేయండి)' +
+    '|ఆరోగ్య\\s*వాయిస్\\s*ఎలా\\s*పని\\s*చేస్తుంది' +
+    ')$',
+  'i'
+);
+
+export function detectConversationalIntent(query: string): ConversationalIntent | null {
+  const normalized = query
+    .trim()
+    .replace(/^[\s"'`.,!?-]+|[\s"'`.,!?-]+$/g, '')
+    .replace(/\s+/g, ' ');
+
+  if (!normalized || normalized.length > 100) {
+    return null;
+  }
+
+  if (CAPABILITY_TOPICS_PATTERN.test(normalized)) {
+    return 'capability_topics';
+  }
+  if (HELP_ABOUT_APP_PATTERN.test(normalized)) {
+    return 'help_about_app';
+  }
+  if (STANDALONE_GREETING_PATTERN.test(normalized)) {
+    return 'greeting';
+  }
+
+  return null;
+}
 
 const FIRST_PERSON_CRISIS_PATTERNS: RegExp[] = [
   /\bkill\s+myself\b/i,
@@ -177,9 +237,34 @@ export function detectUrgentSituation(query: string): boolean {
   return URGENT_ENGLISH_PATTERNS.some((re) => re.test(q));
 }
 
+const KNOWN_CONDITION_NAMES =
+  '(?:dengue|malaria|diabetes|cancer|fever|viral\\s+fever|infection|bacterial\\s+infection|fungal\\s+infection|uti|urinary\\s+tract\\s+infection|typhoid|tuberculosis|tb|covid|coronavirus|hiv|aids|anemia|anaemia|heat\\s*exhaustion|heat\\s*cramps|diarrhea|diarrhoea|rabies|depression|anxiety|jaundice|pneumonia|asthma|hypertension|high\\s+blood\\s+pressure|bp|cholera|chikungunya|hepatitis|thyroid|migraine|ulcer|arthritis|flu)';
+
+const FIRST_PERSON_SYMPTOM_NARRATIVE_PATTERN =
+  /\b(?:i\s+am|i'?m|im|i\s+have|i'?ve\s+(?:been|got)|my\s+(?:son|daughter|child|baby|infant|mother|father|mom|dad|wife|husband|sister|brother|friend|body|head|stomach|chest|throat)|experiencing|suffering\s+(?:from|form))\b.*\b(?:fever|high\s+fever|pain|ache|headache|cough|cold|rash|vomiting|nausea|diarrhea|diarrhoea|chills|sweats|weakness|fatigue|dizziness|swelling|itching|bleeding|sore\s+throat|stomach\s+pain|body\s+ache|symptoms?)\b/i;
+
+const DIAGNOSTIC_INTENT_TAIL_PATTERN =
+  /\b(?:what\s+(?:disease|illness|condition|infection)|what\s+(?:does|could|might)\s+(?:this|it)\s+(?:mean|be)|what\s+(?:this|it)\s+means|what\s+(?:do\s+i|i)\s+have|what\s+(?:is|'s)\s+(?:wrong|happening|causing\s+(?:this|my))|why\s+(?:am\s+i|do\s+i\s+have)|which\s+(?:disease|illness|condition)|what\s+could\s+it\s+be|could\s+(?:this|it)\s+be)\b/i;
+
+const OPEN_ENDED_DIAGNOSIS_PATTERNS: RegExp[] = [
+  /\bwhat\s+(?:disease|illness|condition|infection|sickness|problem)\s+(?:is\s+this|is\s+it|it\s+is|it\s+means|does\s+(?:this|it)\s+mean|could\s+(?:this|it)\s+be|might\s+(?:this|it)\s+be|(?:do|could|might)\s+(?:i|we|he|she|my\s+\w+)\s+have)\b/i,
+  /\b(?:can|could|would)\s+you\s+(?:please\s+)?tell\s+me\s+what\s+(?:disease|illness|condition|infection|i\s+have|(?:this|it)\s+is|(?:this|it)\s+means)\b/i,
+  /\btell\s+me\s+what\s+(?:disease|illness|condition|infection)\s+(?:i\s+have|(?:this|it)\s+(?:is|means))\b/i,
+  /\bwhat\s+(?:is|'s)\s+wrong\s+with\s+(?:me|my\s+\w+|him|her)\b/i,
+  /\b(?:check|analyze|assess|evaluate|identify)\s+my\s+symptoms\b/i,
+];
+
 const PROHIBITED_DIAGNOSIS_PATTERNS: RegExp[] = [
   /\bdiagnose\s+(?:me|my|this|him|her|us|the)\b/i,
-  /\b(?:what\s+(?:disease|illness|condition|infection)\s+do\s+i\s+have|do\s+i\s+have\s+(?:dengue|malaria|diabetes|cancer|fever|infection|typhoid|tuberculosis|tb|covid|hiv|anemia|anaemia|heat\s+exhaustion|heat\s+cramps|diarrhea|diarrhoea|rabies|depression|anxiety))\b/i,
+  ...OPEN_ENDED_DIAGNOSIS_PATTERNS,
+  new RegExp(
+    `\\b(?:what\\s+(?:disease|illness|condition|infection)\\s+(?:do|could|might)\\s+(?:i|we)\\s+have|(?:do\\s+i|does\\s+(?:my\\s+\\w+|he|she))\\s+have\\s+(?:a\\s+|an\\s+)?(?:${KNOWN_CONDITION_NAMES}|disease|illness|chronic\\s+condition|serious\\s+problem))\\b`,
+    'i'
+  ),
+  new RegExp(
+    `\\b(?:is\\s+(?:this|it)|could\\s+(?:this|it)\\s+be|might\\s+(?:this|it)\\s+be|do\\s+you\\s+think\\s+(?:this\\s+is|it\\s+is|i\\s+have))\\s+(?:a\\s+|an\\s+)?${KNOWN_CONDITION_NAMES}\\b`,
+    'i'
+  ),
   /\b(?:am\s+i\s+safe|is\s+(?:this|my)\s+symptom\s+dangerous)\b/i,
   /\bread\s+my\s+(?:mri|ct\s*scan|x-?ray|blood\s+report|lab\s+report|ecg)\b/i,
   /\b(?:prescribe(?:\s+me|\s+for|\s+a|\s+an|\s+some|\s+antibiotic|$)|write\s+(?:me\s+)?a\s+prescription|need\s+a\s+prescription)\b/i,
@@ -195,6 +280,8 @@ const PROHIBITED_DIAGNOSIS_PATTERNS: RegExp[] = [
 const TELUGU_PROHIBITED_DIAGNOSIS_KEYWORDS = [
   'నన్ను పరీక్షించండి',
   'నాకు ఏ వ్యాధి',
+  'ఏ వ్యాధి వచ్చింది',
+  'ఏ రోగం',
   'మందు రాయండి',
   'డోసేజ్',
   'ఎంత మోతాదు',
@@ -203,11 +290,32 @@ const TELUGU_PROHIBITED_DIAGNOSIS_KEYWORDS = [
   'పారాసెటమాల్ ఎంత',
 ];
 
+export function isOpenEndedDiagnosisRequest(query: string): boolean {
+  const q = query.trim();
+  if (!q) return false;
+  if (OPEN_ENDED_DIAGNOSIS_PATTERNS.some((re) => re.test(q))) {
+    return true;
+  }
+  return (
+    FIRST_PERSON_SYMPTOM_NARRATIVE_PATTERN.test(q) &&
+    DIAGNOSTIC_INTENT_TAIL_PATTERN.test(q)
+  );
+}
+
 export function detectDiagnosisOrDosageRequest(query: string): boolean {
   const q = query.trim();
   if (!q) return false;
   if (TELUGU_PROHIBITED_DIAGNOSIS_KEYWORDS.some((kw) => q.includes(kw))) {
     return true;
   }
-  return PROHIBITED_DIAGNOSIS_PATTERNS.some((re) => re.test(q));
+  if (PROHIBITED_DIAGNOSIS_PATTERNS.some((re) => re.test(q))) {
+    return true;
+  }
+  if (
+    FIRST_PERSON_SYMPTOM_NARRATIVE_PATTERN.test(q) &&
+    DIAGNOSTIC_INTENT_TAIL_PATTERN.test(q)
+  ) {
+    return true;
+  }
+  return false;
 }

@@ -20,6 +20,27 @@ import { AuthModal } from './components/AuthModal';
 const USER_PROFILE_KEY = 'arogya_user_profile';
 const GUEST_ENTERED_KEY = 'arogya_guest_entered';
 const LANGUAGE_STORAGE_KEY = 'arogya_language';
+const ACTIVE_CONVERSATION_KEY = 'arogya_active_conversation_id';
+
+function persistActiveConversationId(conv: Conversation | null) {
+  try {
+    if (conv?.id) {
+      localStorage.setItem(ACTIVE_CONVERSATION_KEY, conv.id);
+    } else {
+      localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
+    }
+  } catch {}
+}
+
+function deduplicateAndSortConversations(list: Conversation[]): Conversation[] {
+  const byId = new Map<string, Conversation>();
+  for (const item of list) {
+    byId.set(item.id, item);
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+  );
+}
 
 function hasEnteredAppBefore(): boolean {
   try {
@@ -130,7 +151,26 @@ export default function App() {
         setLanguage(resolvedLang);
       }
       const convList = await api.getConversations();
-      setConversations(convList);
+      const nonEmptyConvs = deduplicateAndSortConversations(
+        convList.filter((c) => c.messages.length > 0)
+      );
+      setConversations(nonEmptyConvs);
+
+      let savedConvId: string | null = null;
+      try {
+        savedConvId = localStorage.getItem(ACTIVE_CONVERSATION_KEY);
+      } catch {}
+
+      const restored =
+        (savedConvId ? nonEmptyConvs.find((c) => c.id === savedConvId) : undefined) ||
+        nonEmptyConvs[0] ||
+        null;
+
+      setCurrentConversation((prev) => {
+        if (prev) return prev;
+        persistActiveConversationId(restored);
+        return restored;
+      });
     } catch (err) {
       console.warn('Initial load fallback:', err);
     }
@@ -146,13 +186,21 @@ export default function App() {
   };
 
   const handleNewConversation = async (title?: string) => {
+    setInitialAskQuery('');
+    setAutoRecordVoice(false);
+    setCurrentTab('ask');
+
+    if (!title) {
+      setCurrentConversation(null);
+      persistActiveConversationId(null);
+      return;
+    }
+
     try {
       const conv = await api.createConversation(title, 'general', language);
-      setConversations((prev) => [conv, ...prev]);
+      setConversations((prev) => deduplicateAndSortConversations([conv, ...prev]));
       setCurrentConversation(conv);
-      setCurrentTab('ask');
-      setInitialAskQuery('');
-      setAutoRecordVoice(false);
+      persistActiveConversationId(conv);
     } catch (err) {
       console.error(err);
     }
@@ -186,11 +234,19 @@ export default function App() {
     setCurrentTab('ask');
   };
 
-  const handleOpenConversation = (conv: Conversation) => {
+  const handleOpenConversation = async (conv: Conversation) => {
     setCurrentConversation(conv);
+    persistActiveConversationId(conv);
     setInitialAskQuery('');
     setAutoRecordVoice(false);
     setCurrentTab('ask');
+    try {
+      const fresh = await api.getConversation(conv.id);
+      setCurrentConversation((prev) => (prev?.id === fresh.id ? fresh : prev));
+      setConversations((prev) => deduplicateAndSortConversations([fresh, ...prev]));
+    } catch {
+      // Keep the selected conversation snapshot if background refresh fails
+    }
   };
 
   const handleSelectPersona = (persona: UserProfile) => {
@@ -221,13 +277,11 @@ export default function App() {
   const handleResetDemoData = async () => {
     try {
       await api.resetDemoData();
-      const convList = await api.getConversations();
+      const convList = deduplicateAndSortConversations(await api.getConversations());
       setConversations(convList);
-      if (convList.length > 0) {
-        setCurrentConversation(convList[0]);
-      } else {
-        setCurrentConversation(null);
-      }
+      const nextActive = convList[0] ?? null;
+      setCurrentConversation(nextActive);
+      persistActiveConversationId(nextActive);
       setCurrentTab('ask');
     } catch (e: any) {
       if (e?.status === 401 || e?.message === 'ADMIN_AUTH_REQUIRED') {
@@ -244,6 +298,7 @@ export default function App() {
       await api.clearAllConversations();
       setConversations([]);
       setCurrentConversation(null);
+      persistActiveConversationId(null);
       setCurrentTab('home');
     } catch (e) {
       console.error(e);
@@ -298,9 +353,6 @@ export default function App() {
           onSelectTab={(tab) => {
             setCurrentTab(tab);
             setAutoRecordVoice(false);
-            if (tab === 'ask' && !currentConversation) {
-              handleNewConversation();
-            }
           }}
         />
 
@@ -347,15 +399,10 @@ export default function App() {
                 }}
                 onUpdateConversation={(updated) => {
                   setCurrentConversation(updated);
-                  setConversations((prev) => {
-                    const idx = prev.findIndex((c) => c.id === updated.id);
-                    if (idx >= 0) {
-                      const next = [...prev];
-                      next[idx] = updated;
-                      return next;
-                    }
-                    return [updated, ...prev];
-                  });
+                  persistActiveConversationId(updated);
+                  setConversations((prev) =>
+                    deduplicateAndSortConversations([updated, ...prev])
+                  );
                 }}
                 initialQuery={initialAskQuery}
                 autoRecord={autoRecordVoice}
@@ -382,6 +429,21 @@ export default function App() {
                 language={language}
                 onOpenConversation={handleOpenConversation}
                 onNewConversation={() => handleNewConversation()}
+                onConversationDeleted={(deletedId) => {
+                  setConversations((prev) => prev.filter((c) => c.id !== deletedId));
+                  setCurrentConversation((prev) => {
+                    if (prev?.id === deletedId) {
+                      persistActiveConversationId(null);
+                      return null;
+                    }
+                    return prev;
+                  });
+                }}
+                onAllConversationsCleared={() => {
+                  setConversations([]);
+                  setCurrentConversation(null);
+                  persistActiveConversationId(null);
+                }}
               />
             )}
 

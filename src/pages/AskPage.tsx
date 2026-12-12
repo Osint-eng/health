@@ -99,6 +99,22 @@ export const AskPage: React.FC<AskPageProps> = ({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const timerRef = useRef<any>(null);
   const transcriptRef = useRef<string>('');
+  const activeConvRef = useRef<Conversation | null>(currentConversation);
+  const creatingConvRef = useRef<Promise<Conversation> | null>(null);
+  const isSubmittingRef = useRef<boolean>(false);
+
+  // Keep imperative ref synced with currentConversation prop (e.g. New Session or History restore)
+  useEffect(() => {
+    activeConvRef.current = currentConversation;
+    if (!currentConversation) {
+      creatingConvRef.current = null;
+    }
+    setErrorMessage('');
+  }, [currentConversation?.id]);
+
+  useEffect(() => {
+    activeConvRef.current = currentConversation;
+  }, [currentConversation]);
 
   // Auto-scroll to latest message
   useEffect(() => {
@@ -198,10 +214,36 @@ export const AskPage: React.FC<AskPageProps> = ({
     setAssistantState('idle');
   };
 
+  // Single-flight helper so rapid or back-to-back submits share one active conversation_id
+  const ensureActiveConversation = async (firstText: string): Promise<Conversation> => {
+    if (activeConvRef.current) {
+      return activeConvRef.current;
+    }
+    if (creatingConvRef.current) {
+      return creatingConvRef.current;
+    }
+
+    const autoTitle =
+      firstText.length > 60 ? firstText.substring(0, 60).trimEnd() + '...' : firstText;
+    const createPromise = api
+      .createConversation(autoTitle, 'general', language)
+      .then((newConv) => {
+        activeConvRef.current = newConv;
+        onUpdateConversation(newConv);
+        return newConv;
+      })
+      .finally(() => {
+        creatingConvRef.current = null;
+      });
+
+    creatingConvRef.current = createPromise;
+    return createPromise;
+  };
+
   // Submit Question to RAG Backend
   const handleSendQuestion = async (queryText?: string) => {
     const textToSend = (queryText || transcriptDraft || inputText).trim();
-    if (!textToSend) return;
+    if (!textToSend || isSubmittingRef.current) return;
 
     if (textToSend.length > MAX_MESSAGE_LENGTH) {
       setErrorMessage(
@@ -212,23 +254,15 @@ export const AskPage: React.FC<AskPageProps> = ({
       return;
     }
 
-    if (!currentConversation) {
-      try {
-        const autoTitle =
-          textToSend.length > 36 ? textToSend.substring(0, 36).trimEnd() + '...' : textToSend;
-        const newConv = await api.createConversation(
-          autoTitle,
-          'general',
-          language
-        );
-        onUpdateConversation(newConv);
-        await executeQuery(newConv.id, textToSend, newConv);
-      } catch (err: any) {
-        setAssistantState('error');
-        setErrorMessage(err.message || 'Failed to create conversation session');
-      }
-    } else {
-      await executeQuery(currentConversation.id, textToSend, currentConversation);
+    isSubmittingRef.current = true;
+    try {
+      const conv = await ensureActiveConversation(textToSend);
+      await executeQuery(conv.id, textToSend, conv);
+    } catch (err: any) {
+      setAssistantState('error');
+      setErrorMessage(err?.message || 'Failed to create conversation session');
+    } finally {
+      isSubmittingRef.current = false;
     }
   };
 
@@ -254,6 +288,7 @@ export const AskPage: React.FC<AskPageProps> = ({
       // Refresh conversation state (or update ephemeral client state when save_history is off)
       try {
         const updated = await api.getConversation(convId);
+        activeConvRef.current = updated;
         onUpdateConversation(updated);
       } catch {
         const userMsg: Message = {
@@ -266,22 +301,29 @@ export const AskPage: React.FC<AskPageProps> = ({
           citations: [],
           created_at: new Date().toISOString(),
         };
-        const baseConv: Conversation = fallbackConv || (currentConversation && currentConversation.id === convId
-          ? currentConversation
-          : {
-              id: convId,
-              title: text.length > 36 ? text.substring(0, 36).trimEnd() + '...' : text,
-              language,
-              created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-              messages: [],
-              is_guest: true,
-            });
-        onUpdateConversation({
+        const latestBase =
+          activeConvRef.current && activeConvRef.current.id === convId
+            ? activeConvRef.current
+            : fallbackConv ||
+              (currentConversation && currentConversation.id === convId
+                ? currentConversation
+                : undefined);
+        const baseConv: Conversation = latestBase || {
+          id: convId,
+          title: text.length > 60 ? text.substring(0, 60).trimEnd() + '...' : text,
+          language,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          messages: [],
+          is_guest: true,
+        };
+        const mergedConv: Conversation = {
           ...baseConv,
           updated_at: new Date().toISOString(),
           messages: [...baseConv.messages, userMsg, assistantMsg],
-        });
+        };
+        activeConvRef.current = mergedConv;
+        onUpdateConversation(mergedConv);
       }
 
       setAssistantState('ready_speaking');
@@ -305,6 +347,11 @@ export const AskPage: React.FC<AskPageProps> = ({
     }
   };
 
+  const isBusyProcessing =
+    assistantState === 'searching_sources' ||
+    assistantState === 'preparing_answer' ||
+    assistantState === 'validating_answer';
+
   const messages = currentConversation?.messages || [];
 
   return (
@@ -325,8 +372,18 @@ export const AskPage: React.FC<AskPageProps> = ({
         <div className="flex items-center space-x-2 shrink-0">
           <button
             type="button"
-            onClick={onNewConversation}
-            className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100/80 text-teal-800 text-xs font-bold transition-colors"
+            disabled={isBusyProcessing}
+            onClick={() => {
+              activeConvRef.current = null;
+              creatingConvRef.current = null;
+              setInputText('');
+              transcriptRef.current = '';
+              setTranscriptDraft('');
+              setErrorMessage('');
+              setSpeechNotice('');
+              onNewConversation();
+            }}
+            className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100/80 disabled:opacity-50 text-teal-800 text-xs font-bold transition-colors"
           >
             <PlusCircle className="w-3.5 h-3.5" />
             <span>{isTe ? 'కొత్త ప్రశ్న' : 'New Session'}</span>
@@ -670,7 +727,7 @@ export const AskPage: React.FC<AskPageProps> = ({
             {/* Send button */}
             <button
               type="submit"
-              disabled={!inputText.trim()}
+              disabled={!inputText.trim() || isBusyProcessing}
               aria-label={isTe ? 'సందేశం పంపండి' : 'Send message'}
               className="w-11 h-11 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-200 text-white disabled:text-slate-600 flex items-center justify-center shrink-0 transition-all shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1"
             >
