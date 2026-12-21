@@ -44,6 +44,14 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
       lang={language}
       className="relative min-h-screen w-full overflow-x-hidden flex flex-col justify-between bg-[#f4f8f7] text-[#132a29] animate-fade-in motion-reduce:animate-none"
     >
+      <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+        <img
+          src="/images/arogya-voice-bg.png"
+          alt=""
+          className="h-full w-full object-cover object-right opacity-55"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#f4f8f7] via-[#f4f8f7]/60 to-transparent" />
+      </div>
 
       {/* Top Bar: Brand Logo (left) & Frosted Language Switcher (right) */}
       <header className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-3 flex items-center justify-between gap-4">
