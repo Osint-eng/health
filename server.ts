@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { createServer } from 'node:http';
 import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { createApp } from './server/app.ts';
@@ -11,6 +12,7 @@ async function startServer() {
   invalidateKnowledgeCache();
 
   const app = createApp();
+  const httpServer = createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -20,7 +22,10 @@ async function startServer() {
         host: '0.0.0.0',
         port: PORT,
         allowedHosts: true,
-        hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
+        hmr:
+          process.env.DISABLE_HMR === 'true'
+            ? false
+            : { server: httpServer },
       },
       appType: 'spa',
     });
@@ -39,7 +44,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[Arogya Voice Server] Running on http://0.0.0.0:${PORT}`);
   });
 }
