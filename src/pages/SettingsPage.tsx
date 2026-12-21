@@ -19,6 +19,7 @@ interface SettingsPageProps {
   preferences: UserPreferences;
   onUpdatePreferences: (prefs: Partial<UserPreferences>) => void;
   onClearAllData: () => void;
+  onSignOut?: () => void;
   onResetDemoData?: () => void;
 }
 
@@ -26,6 +27,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   preferences,
   onUpdatePreferences,
   onClearAllData,
+  onSignOut,
   onResetDemoData,
 }) => {
   const [prefs, setPrefs] = useState<UserPreferences>(preferences);
@@ -195,6 +197,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               >
                 <Server className="w-3.5 h-3.5" />
                 <span>{isTe ? 'డెమో బేస్‌లైన్‌కు రీసెట్ చేయండి' : 'Reset Demo Baseline'}</span>
+              </button>
+            )}
+
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 rounded-xl text-xs font-bold transition-colors flex items-center justify-center space-x-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className={isTe ? 'font-telugu' : ''}>
+                  {isTe ? 'సైన్ అవుట్' : 'Sign out'}
+                </span>
               </button>
             )}
           </div>

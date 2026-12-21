@@ -305,6 +305,25 @@ export default function App() {
     }
   };
 
+  const handleSignOut = () => {
+    api.logoutAdmin();
+    setIsAdminAuthenticated(false);
+    try {
+      localStorage.removeItem(USER_PROFILE_KEY);
+      localStorage.removeItem(GUEST_ENTERED_KEY);
+      localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
+    } catch {}
+    const guestProfile = DEMO_PERSONAS.find((p) => p.id === 'user_guest') || DEFAULT_USER;
+    setCurrentUser({ ...guestProfile, preferred_language: language });
+    setCurrentConversation(null);
+    setInitialAskQuery('');
+    setAutoRecordVoice(false);
+    setShowAuthModal(false);
+    setShowOnboarding(false);
+    setCurrentTab('home');
+    setShowWelcome(true);
+  };
+
   if (showWelcome) {
     return (
       <>
@@ -460,6 +479,7 @@ export default function App() {
                   }
                 }}
                 onClearAllData={handleClearAllData}
+                onSignOut={handleSignOut}
                 onResetDemoData={isAdminAuthenticated ? handleResetDemoData : undefined}
               />
             )}
@@ -512,6 +532,7 @@ export default function App() {
           initialTab={authInitialTab}
           onClose={() => setShowAuthModal(false)}
           onSelectPersona={handleSelectPersona}
+          onSignOut={handleSignOut}
           onResetDemoData={isAdminAuthenticated ? handleResetDemoData : undefined}
         />
       )}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, ShieldAlert, UserCheck, RotateCcw } from 'lucide-react';
+import { Sparkles, ShieldAlert, RotateCcw } from 'lucide-react';
 import { Language, UserProfile } from '../types';
 import { LanguageSelector } from './LanguageSelector';
 

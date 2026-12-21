@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Mic, Heart, ShieldCheck, FileText } from 'lucide-react';
 import { Language } from '../types';
 import { TRANSLATIONS } from '../locales/translations';
@@ -11,9 +11,6 @@ interface WelcomePageProps {
   onContinueAsGuest: () => void;
 }
 
-const WELCOME_BG_URL =
-  'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=1920&q=80';
-
 export const WelcomePage: React.FC<WelcomePageProps> = ({
   language,
   onLanguageChange,
@@ -21,7 +18,6 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
   onOpenLogIn,
   onContinueAsGuest,
 }) => {
-  const [imageFailed, setImageFailed] = useState(false);
   const t = TRANSLATIONS[language];
   const isTe = language === 'te';
 
@@ -46,20 +42,35 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
   return (
     <div
       lang={language}
-      className="relative min-h-screen w-full overflow-x-hidden flex flex-col justify-between bg-[#072625] text-white animate-fade-in motion-reduce:animate-none"
+      className="relative min-h-screen w-full overflow-x-hidden flex flex-col justify-between bg-[#062422] text-white animate-fade-in motion-reduce:animate-none"
     >
-      {/* Full-bleed background photo with dark teal gradient fallback & scrim */}
-      <div className="absolute inset-0 bg-gradient-to-br from-[#0c3a37] via-[#082827] to-[#041615]" aria-hidden="true">
-        {!imageFailed && (
-          <img
-            src={WELCOME_BG_URL}
-            alt={t.welcomeBgAlt}
-            referrerPolicy="no-referrer"
-            onError={() => setImageFailed(true)}
-            className="w-full h-full object-cover object-center"
-          />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#06201f]/60 via-[#082b29]/65 to-[#041514]/88" />
+      {/* Clean layered teal background with soft ambient glow, fine grid, and subtle voice rings */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+        <div className="absolute inset-0 bg-gradient-to-br from-[#0e4440] via-[#072a28] to-[#041716]" />
+
+        {/* Soft diffused teal highlights for calm depth */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_65%_55%_at_18%_22%,rgba(20,184,166,0.22),transparent_70%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_50%_at_82%_78%,rgba(13,148,136,0.18),transparent_72%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_40%_35%_at_55%_45%,rgba(153,246,228,0.06),transparent_70%)]" />
+
+        {/* Subtle masked architectural grid */}
+        <div className="absolute inset-0 opacity-[0.07] bg-[linear-gradient(to_right,#ffffff_1px,transparent_1px),linear-gradient(to_bottom,#ffffff_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:radial-gradient(ellipse_80%_75%_at_50%_50%,#000_40%,transparent_100%)]" />
+
+        {/* Minimal concentric arcs echoing calm voice waves */}
+        <svg
+          className="absolute inset-0 w-full h-full opacity-[0.09]"
+          viewBox="0 0 1440 900"
+          preserveAspectRatio="xMidYMid slice"
+          fill="none"
+        >
+          <circle cx="1080" cy="430" r="210" stroke="#99f6e4" strokeWidth="1" />
+          <circle cx="1080" cy="430" r="340" stroke="#99f6e4" strokeWidth="1" />
+          <circle cx="1080" cy="430" r="470" stroke="#5eead4" strokeWidth="0.75" />
+          <circle cx="1080" cy="430" r="610" stroke="#5eead4" strokeWidth="0.75" />
+        </svg>
+
+        {/* Quiet edge vignette for crisp text legibility */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#041716]/35 via-transparent to-[#031312]/55" />
       </div>
 
       {/* Top Bar: Brand Logo (left) & Frosted Language Switcher (right) */}

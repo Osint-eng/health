@@ -10,6 +10,7 @@ import {
   AlertCircle,
   ShieldPlus,
   UserPlus,
+  LogOut,
 } from 'lucide-react';
 import { EmergencyMedicalId, Language, UserProfile } from '../types';
 import { DEMO_PERSONAS } from '../data/demoPersonas';
@@ -20,6 +21,7 @@ interface AuthModalProps {
   initialTab?: 'personas' | 'profile';
   onClose: () => void;
   onSelectPersona: (persona: UserProfile) => void;
+  onSignOut?: () => void;
   onResetDemoData?: () => void;
 }
 
@@ -31,6 +33,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   initialTab = 'personas',
   onClose,
   onSelectPersona,
+  onSignOut,
   onResetDemoData,
 }) => {
   const [activeTab, setActiveTab] = useState<'personas' | 'profile'>(initialTab);
@@ -491,6 +494,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </button>
             </div>
           </form>
+        )}
+
+        {onSignOut && (
+          <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+            <span className="text-[11px] text-slate-500">
+              {isTe
+                ? `ప్రస్తుతం: ${currentUser.name}`
+                : `Active: ${currentUser.name}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onSignOut();
+              }}
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className={isTe ? 'font-telugu' : ''}>
+                {isTe ? 'సైన్ అవుట్' : 'Sign out'}
+              </span>
+            </button>
+          </div>
         )}
       </div>
     </div>
