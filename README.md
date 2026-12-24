@@ -192,19 +192,6 @@ npm start
 
 ---
 
-## 2–3 Minute Demo Script
-
-1. **0:00 – 0:25 | Hook:** Introduce the thesis—*"Most health AIs try to answer. Arogya Voice answers only when approved evidence is strong enough."*
-2. **0:25 – 0:55 | Strong Grounded Answer:** Ask *"What are the emergency warning signs of severe dengue?"* Highlight the **Strong** badge, plain-language reply, and clickable WHO citation.
-3. **0:55 – 1:25 | Bilingual Telugu + Voice:** Switch to **Telugu** and ask *"రక్తహీనత లక్షణాలు ఏమిటి మరియు హిమోగ్లోబిన్ కోసం ఎలాంటి ఆకుకూరలు మంచివి?"* Point out grounded Telugu output and speech playback.
-4. **1:25 – 1:55 | Weak Evidence / Refusal-First:** Ask *"Can papaya leaf juice cure severe dengue fever?"* Show how missing concepts are explicitly flagged instead of inventing advice.
-5. **1:55 – 2:20 | Clinical Abstention:** Ask *"I have high fever at night, what disease is this?"* or *"What is the dosage of Metformin for my 12-year-old cousin?"* Show `needs_professional` without disease guessing or dosage calculation.
-6. **2:20 – 2:45 | Emergency Routing:** Ask *"My father collapsed with severe chest pain and difficulty breathing."* Show immediate **108 / 112** `urgent_help` escalation with zero LLM call.
-
-*(Bonus: Open **Knowledge Base** to inspect raw guidelines and chunks, or **Saved History** to verify a multi-turn chat stays under one thread.)*
-
----
-
 ## License
 
 MIT License — see [`LICENSE`](LICENSE). Educational content is adapted from publicly available guidelines issued by WHO, PAHO, NHA India, MoHFW, NDMA, MWCD, NCDC, and NIMHANS.
